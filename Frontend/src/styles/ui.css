@@ -1012,6 +1012,9 @@ dl .fact--wide { grid-column: 1 / -1; }
   .table .person > span:last-child { max-width: 96px; }
 }
 @media (max-width: 1199px) { .table .col-hide-1200 { display: none; } }
+/* Staff list: the email is how staff sign in, so it shows in full (a very long one ends in "…", full address on hover) */
+.table .person--lg > span:last-child { max-width: 360px; }
+.person--lg > span:last-child > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .source {
   display: inline-flex;
