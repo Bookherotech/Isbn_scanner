@@ -36,6 +36,12 @@ export function formatDateTime(t, now = clockNow()) {
   return `${formatDate(t)}, ${formatTime(t)}`
 }
 
+/** A fixed date and time for exported files, which are opened on other days: '2 Dec 2026, 21:26' (never "Today"). */
+export function formatFullDateTime(t) {
+  if (!t) return '—'
+  return `${formatDate(t, { year: 'numeric' })}, ${formatTime(t)}`
+}
+
 export function weekday(t) {
   return new Date(t).toLocaleDateString('en-GB', { weekday: 'short' })
 }

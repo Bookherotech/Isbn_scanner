@@ -9,7 +9,7 @@ import { SearchInput, Select } from '../../components/ui/Form'
 import { Button } from '../../components/ui/Button'
 import { EmptyState, ErrorState, TableSkeleton } from '../../components/ui/Feedback'
 import { ActorAvatar } from '../../components/dashboard/ActivityRow'
-import { cn, formatDate, formatDateTime, formatTime, longDate } from '../../utils/format'
+import { cn, formatDate, formatFullDateTime, formatTime, longDate } from '../../utils/format'
 import { countBy, downloadXlsx } from '../../utils/xlsx'
 
 const TYPES = [
@@ -72,7 +72,7 @@ export default function ActivityLog() {
                 sheet: 'Activity log',
                 title: 'Activity log',
                 subtitle: [TYPES.find(([v]) => v === type)?.[1] || 'All events', who, dq ? `Search "${dq}"` : 'No search'].join('   ·   '),
-                meta: `Exported ${formatDateTime(Date.now())}`,
+                meta: `Exported ${formatFullDateTime(Date.now())}`,
                 columns: [
                   { header: 'Time', key: 'at', type: 'datetime' },
                   { header: 'User', key: 'actorName' },
