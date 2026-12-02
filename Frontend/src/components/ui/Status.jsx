@@ -41,29 +41,32 @@ export function ShelfTag({ id, variant = 'solid', size = 'md', className, strike
   )
 }
 
+/** A book's Shopify sync status as text (SyncChip, CSV export). */
+export const syncLabel = (status) => ({ deleted: 'Deleted on Shopify', failed: 'Sync failed', syncing: 'Syncing' })[status] || (status ? 'Synced' : 'Not on Shopify')
+
 export function SyncChip({ status }) {
   if (status === 'deleted')
     return (
       <span className="sync sync--failed">
-        <Trash2 size={13} aria-hidden /> Deleted on Shopify
+        <Trash2 size={13} aria-hidden /> {syncLabel(status)}
       </span>
     )
   if (status === 'failed')
     return (
       <span className="sync sync--failed">
-        <AlertTriangle size={13} aria-hidden /> Sync failed
+        <AlertTriangle size={13} aria-hidden /> {syncLabel(status)}
       </span>
     )
   if (status === 'syncing')
     return (
       <span className="sync sync--syncing">
-        <RefreshCw size={13} aria-hidden className="spin" /> Syncing
+        <RefreshCw size={13} aria-hidden className="spin" /> {syncLabel(status)}
       </span>
     )
-  if (!status) return <span className="sync sync--none">Not on Shopify</span>
+  if (!status) return <span className="sync sync--none">{syncLabel(status)}</span>
   return (
     <span className="sync sync--ok">
-      <CheckCircle2 size={13} aria-hidden /> Synced
+      <CheckCircle2 size={13} aria-hidden /> {syncLabel(status)}
     </span>
   )
 }
