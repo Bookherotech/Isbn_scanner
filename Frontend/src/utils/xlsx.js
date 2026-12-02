@@ -28,7 +28,8 @@
  * Column types: 'text' (default; also for codes like ISBNs, so Excel keeps every digit), 'number', 'date' (a day),
  * 'datetime' (day + time). `width` is in characters; without it the column fits its longest value.
  * `tones: { Live: 'green' }` shows those values as coloured tags. Number columns are summed in the totals row,
- * except columns with `total: false` (a rate). Tones: brand, ink, green, red, orange, violet, grey.
+ * except columns with `total: false` (a rate). `format: '#,##0.00'` on a number column overrides its Excel number
+ * format (prices). Tones: brand, ink, green, red, orange, violet, grey.
  */
 
 // ---------- palette (the app's colours, styles/tokens.css) ----------
@@ -379,8 +380,8 @@ function dataXml(o, S) {
   const header = (num) => S.xf({ font: { sz: 10.5, b: true, color: C.ink }, fill: C.hero, border: { b: ['thin', C.ink] }, h: num ? 'right' : 'left', indent: num ? 2 : 1 })
   columns.forEach((c, i) => sh.put(head, i, c.header, header(c.type === 'number')))
 
-  const body = (type, alt) =>
-    S.xf({ font: { sz: 10.5, color: C.ink2 }, fill: alt ? C.zebra : null, border: { b: ['thin', C.hair] }, fmt: FMT[type] || 'General', h: type === 'number' ? 'right' : 'left', indent: type === 'number' ? 2 : 1 })
+  const body = (type, alt, fmt) =>
+    S.xf({ font: { sz: 10.5, color: C.ink2 }, fill: alt ? C.zebra : null, border: { b: ['thin', C.hair] }, fmt: fmt || FMT[type] || 'General', h: type === 'number' ? 'right' : 'left', indent: type === 'number' ? 2 : 1 })
   const inset = ['medium', C.white]
   const tag = (tone) => S.xf({ font: { sz: 9.5, b: true, color: tone.text }, fill: tone.soft, border: { l: inset, r: inset, t: inset, b: inset }, h: 'center' })
   rows.forEach((row, k) => {
@@ -389,16 +390,16 @@ function dataXml(o, S) {
     columns.forEach((c, i) => {
       const v = row[c.key]
       const tone = c.tones && TONES[c.tones[v]]
-      sh.put(r, i, v, tone ? tag(tone) : body(c.type || 'text', k % 2 === 1), c.type)
+      sh.put(r, i, v, tone ? tag(tone) : body(c.type || 'text', k % 2 === 1, c.format), c.type)
     })
   })
   if (totalRow) {
     sh.height(totalRow, 26)
     const label = S.xf({ font: { sz: 11, b: true, color: C.white }, fill: C.ink, indent: 1 })
-    const sum = S.xf({ font: { sz: 11, b: true, color: C.white }, fill: C.ink, h: 'right', indent: 2, fmt: FMT.number })
+    const sum = (fmt) => S.xf({ font: { sz: 11, b: true, color: C.white }, fill: C.ink, h: 'right', indent: 2, fmt: fmt || FMT.number })
     columns.forEach((c, i) => {
       if (i === 0) sh.put(totalRow, i, 'Total', label)
-      else if (isSummed(c)) sh.raw(totalRow, i, `<c r="${ref(totalRow, i)}" s="${sum}"><f>SUM(${col(i)}${first}:${col(i)}${end})</f><v>${sumOf(rows, c.key)}</v></c>`)
+      else if (isSummed(c)) sh.raw(totalRow, i, `<c r="${ref(totalRow, i)}" s="${sum(c.format)}"><f>SUM(${col(i)}${first}:${col(i)}${end})</f><v>${sumOf(rows, c.key)}</v></c>`)
       else sh.put(totalRow, i, '', label)
     })
   }
