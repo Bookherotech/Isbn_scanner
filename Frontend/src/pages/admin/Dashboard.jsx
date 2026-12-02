@@ -50,8 +50,16 @@ export default function Dashboard() {
           {loading ? <Skeleton h={180} r={6} /> : <DayBars data={data.added7} caption="Books submitted per day, last 7 days" />}
         </Panel>
 
-        <Panel title="Shelf distribution" eyebrow={data ? `Top 8 of ${data.shelfCount} active shelves · units on Shopify` : ' '} className="dash__shelves" action={<Link to="/admin/shelves" className="panel__link">Shelves <ArrowUpRight size={14} /></Link>}>
-          {loading ? <Skeleton h={190} r={6} /> : <ShelfBars shelves={data.shelves} />}
+        <Panel title="Shelf distribution" eyebrow={data ? shelfLine(data) : ' '} className="dash__shelves" action={<Link to="/admin/shelves" className="panel__link">Shelves <ArrowUpRight size={14} /></Link>}>
+          {loading ? (
+            <Skeleton h={190} r={6} />
+          ) : data.shelves.length ? (
+            <ShelfBars shelves={data.shelves} />
+          ) : (
+            <EmptyState art="shelf" title="No stock on the shelves yet" compact>
+              Approved books show here by shelf.
+            </EmptyState>
+          )}
         </Panel>
 
         <Panel title="Recent activity" className="dash__activity" action={<Link to="/admin/activity" className="panel__link">Activity log <ArrowUpRight size={14} /></Link>}>
@@ -101,9 +109,17 @@ function attentionCount(d) {
 function attentionLine(d) {
   const parts = []
   if (d.kpis.ready) parts.push(`${plural(d.kpis.ready, 'waiting-list entry', 'waiting-list entries')} ready for approval`)
-  if (d.kpis.pending) parts.push(`${d.kpis.pending} books pending review`)
+  if (d.kpis.pending) parts.push(`${plural(d.kpis.pending, 'book')} pending review`)
   if (d.kpis.outOfStock) parts.push(`${d.kpis.outOfStock} out of stock`)
   return parts.length ? `${parts.join(' · ')}.` : 'Everything is up to date.'
+}
+
+// The top 8 shelves by units on Shopify (only shelves with live books are listed), out of all active shelves.
+function shelfLine(d) {
+  const n = d.shelves.length
+  const active = plural(d.shelfCount, 'active shelf', 'active shelves')
+  if (n >= 8) return `Top 8 of ${active} · units on Shopify`
+  return n ? `${plural(n, 'shelf', 'shelves')} with stock · ${active}` : active
 }
 
 function TrendNote({ data }) {
@@ -120,8 +136,10 @@ function TrendNote({ data }) {
 
 function Kpis({ data, loading }) {
   const k = data?.kpis
+  // Pending books held on Flags are counted under Pending in Inventory status but wait on the Flags page, not here.
+  const held = k ? Math.max(0, (data.status.find((s) => s.key === 'pending')?.count ?? 0) - k.pending) : 0
   const cells = [
-    { label: 'Pending review', value: k?.pending, sub: k && 'Awaiting your decision', to: '/admin/pending' },
+    { label: 'Pending review', value: k?.pending, sub: k && (held ? `${plural(held, 'book')} held on Flags` : 'Awaiting your decision'), to: '/admin/pending' },
     {
       label: 'Waiting list',
       value: k?.waiting,

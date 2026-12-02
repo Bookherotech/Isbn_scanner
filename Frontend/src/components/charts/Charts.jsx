@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cn, fmtNum, formatDate, weekday } from '../../utils/format'
+import { cn, fmtNum, formatDate, plural, weekday } from '../../utils/format'
 import { ShelfTag } from '../ui/Status'
 
 /** Daily bars — today highlighted in hero yellow, past days in ink. */
@@ -106,7 +106,7 @@ export function ShelfBars({ shelves, valueKey = 'units', limit = 8, onSelect }) 
               <span className="shelfbars__fill" style={{ width: `${(s[valueKey] / max) * 100}%` }} />
             </span>
             <span className="shelfbars__val num">{s[valueKey]}</span>
-            <span className="shelfbars__sub num">{s.titles} titles</span>
+            <span className="shelfbars__sub num">{plural(s.titles, 'title')}</span>
           </button>
         </li>
       ))}
