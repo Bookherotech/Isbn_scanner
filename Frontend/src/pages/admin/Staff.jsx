@@ -111,7 +111,7 @@ function StaffList() {
           <Avatar name={displayName(u)} hue={(u.id * 47) % 360} size={32} />
           <span>
             <strong>{displayName(u)}</strong>
-            <span className="muted">{u.email}</span>
+            <span className="muted" title={u.email}>{u.email}</span>
             {!u.email_verified && <span className="email-unverified">Email not verified</span>}
           </span>
         </span>
