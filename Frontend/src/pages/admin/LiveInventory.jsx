@@ -13,7 +13,7 @@ import { STATUS, ShelfTag, StatusChip, SyncChip, syncLabel } from '../../compone
 import { BookCell } from '../../components/books/BookCover'
 import { ShelfFilter } from '../../components/inventory/Filters'
 import { useToast } from '../../hooks/useToast'
-import { formatDate, formatDateTime, formatTime, plural, timeAgo } from '../../utils/format'
+import { formatDateTime, formatFullDateTime, formatTime, plural, timeAgo } from '../../utils/format'
 import { countBy, downloadXlsx } from '../../utils/xlsx'
 
 const STATUS_FILTER = { 'live,out_of_stock': 'Live + out of stock', live: 'Live only', out_of_stock: 'Out of stock' }
@@ -25,7 +25,6 @@ const AED = '#,##0.00;-#,##0.00;"–"'
 const tagged = (header, key) => ({ header, key, tones: TAG_TONES })
 const sum = (rows, key) => rows.reduce((s, r) => s + (Number(r[key]) || 0), 0)
 const pct = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '–')
-const at = (t) => `${formatDate(t, { year: 'numeric' })}, ${formatTime(t)}`
 
 export default function LiveInventory() {
   const navigate = useNavigate()
@@ -98,7 +97,7 @@ export default function LiveInventory() {
         sheet: 'Live inventory',
         title: 'Live inventory',
         subtitle: [STATUS_FILTER[status], shelf ? `Shelf ${shelf}` : 'All shelves', author || 'All authors', dq && `Search "${dq}"`, `Sorted by ${SORTS[sort]}`].filter(Boolean).join('   ·   '),
-        meta: `Exported ${at(Date.now())}`,
+        meta: `Exported ${formatFullDateTime(Date.now())}`,
         columns: [
           { header: 'Title', key: 'title' },
           { header: 'Author', key: 'author' },
@@ -130,7 +129,7 @@ export default function LiveInventory() {
           top[0]?.units && { label: 'Fullest shelf', value: `${top[0].label} — ${plural(top[0].units, 'copy', 'copies')}` },
           { label: 'Running low', value: low ? `${plural(low, 'live book')} with 1 copy left` : 'No live book is down to its last copy' },
           { label: 'Shopify', value: problems ? `${plural(problems, 'book')} deleted on Shopify or failed to sync` : 'Every book matches its Shopify product' },
-          shop.lastPollAt && { label: 'Last stock check', value: `${at(shop.lastPollAt)} · every ${shop.pollMinutes} min` },
+          shop.lastPollAt && { label: 'Last stock check', value: `${formatFullDateTime(shop.lastPollAt)} · every ${shop.pollMinutes} min` },
         ].filter(Boolean),
       })
       toast({ title: `Exported ${plural(rows.length, 'book')}`, description: 'Excel file saved to your downloads.' })

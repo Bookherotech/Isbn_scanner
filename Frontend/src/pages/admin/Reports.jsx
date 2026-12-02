@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { ErrorState, Skeleton } from '../../components/ui/Feedback'
 import { LineChart, ShelfBars } from '../../components/charts/Charts'
 import { ShelfFilter, StaffFilter } from '../../components/inventory/Filters'
-import { formatDate, formatDateTime } from '../../utils/format'
+import { formatDate, formatFullDateTime } from '../../utils/format'
 import { countBy, downloadXlsx } from '../../utils/xlsx'
 
 const STATUS_LABEL = { pending: 'Pending', waiting: 'Waiting list', live: 'Live', out_of_stock: 'Out of stock', rejected: 'Rejected', closed: 'Closed' }
@@ -35,7 +35,7 @@ export default function Reports() {
     const staffName = staff ? options?.staff.find((s) => String(s.id) === String(staff))?.name || 'One staff member' : 'All staff'
     return [period, shelf ? `Shelf ${shelf}` : 'All shelves', staffName, STATUS_LABEL[status] || 'Any status'].join('   ·   ')
   }
-  const exportedLine = () => `Exported ${formatDateTime(Date.now())}`
+  const exportedLine = () => `Exported ${formatFullDateTime(Date.now())}`
   const exportSeries = async () => {
     const series = data?.series ?? []
     const from = series.length ? formatDate(series[0].date, { year: 'numeric' }) : ''
