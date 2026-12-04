@@ -71,6 +71,7 @@ class Book(models.Model):
     last_sync_at = models.DateTimeField(null=True, blank=True)
     sync_error = models.TextField(blank=True)
     shopify_image = models.CharField(max_length=120, blank=True)  # the cover file (name) last handled for the Shopify product, so it is sent only once
+    shopify_channels = models.CharField(max_length=40, blank=True)  # the product_id already switched on for the sales channels, so it is done only once
     stock_out_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     closed_reason = models.CharField(max_length=255, blank=True)

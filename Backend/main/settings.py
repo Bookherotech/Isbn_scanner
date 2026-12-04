@@ -265,3 +265,7 @@ SHOPIFY_LOCATION_ID = config('SHOPIFY_LOCATION_ID', default='')  # the number at
 SHOPIFY_API_VERSION = config('SHOPIFY_API_VERSION', default='2026-10')
 SHOPIFY_PRODUCT_STATUS = config('SHOPIFY_PRODUCT_STATUS', default='DRAFT')  # new products: DRAFT (set a price, then publish) or ACTIVE
 SHOPIFY_TIMEOUT_SECONDS = config('SHOPIFY_TIMEOUT_SECONDS', default=15, cast=int)
+# Sales channels (by their Shopify names) a book's product is switched on for once it is on Shopify. Empty = none.
+# Needs the app scopes read_publications and write_publications. Set it on the live site only: with an ACTIVE product,
+# real customers see the book.
+SHOPIFY_SALES_CHANNELS = config('SHOPIFY_SALES_CHANNELS', default='', cast=Csv())
