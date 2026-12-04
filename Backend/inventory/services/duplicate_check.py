@@ -5,6 +5,7 @@ Rule: same normalized title + author as an active entry
                               unless that copy is out of stock (sold out or deleted on Shopify): then the new entry
                               is a restock and waits behind it, ready for the admin to approve
   - on ANOTHER shelf       -> the new entry goes on the waiting list behind the "primary" entry
+A sold-out copy that a pending entry is already set to replace is stood in for by that entry (see restock).
 """
 
 from dataclasses import dataclass, field
@@ -47,6 +48,8 @@ def find_duplicates(title, author, shelf_id, exclude_id=None, lock=False):
         or next((b for b in matches if b.status == BookStatus.PENDING), None)
         or (_waiting_primary(matches[0]) if matches else None)
     )
+    if primary is not None and primary.status == BookStatus.OUT_OF_STOCK:  # wait behind the entry already replacing it
+        primary = next((b for b in matches if b.status == BookStatus.PENDING and b.linked_item_id == primary.id), primary)
     return DuplicateResult(key=key, matches=matches, same_shelf=same_shelf, primary=primary)
 
 

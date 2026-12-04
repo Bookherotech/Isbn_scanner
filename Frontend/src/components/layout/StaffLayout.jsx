@@ -1,15 +1,13 @@
 import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, House, Keyboard, Layers, LogOut, Menu as MenuIcon, ScanLine, UserRound, X } from 'lucide-react'
+import { ChevronDown, House, Keyboard, Layers, LogOut, Menu as MenuIcon, ScanLine, UserRound, X } from 'lucide-react'
 import { Logo } from './Logo'
 import { SidebarCredit } from './PoweredBy'
 import { useAuth } from '../../hooks/useAuth'
 import { useMediaQuery } from '../../hooks/useStore'
-import { useUnreadCount } from '../../hooks/useUnreadCount'
 import { Skeleton } from '../ui/Feedback'
 import { Avatar, Menu, MenuItem } from '../ui/Misc'
 import { IconButton } from '../ui/Button'
-import { CountBadge } from '../ui/Status'
 import { cn } from '../../utils/format'
 
 const FLOW = ['/staff/scan', '/staff/manual-isbn', '/staff/book', '/staff/shelf', '/staff/review']
@@ -20,7 +18,6 @@ const TITLES = [
   ['/staff/shelf', 'Shelf & quantity'],
   ['/staff/review', 'Review submission'],
   ['/staff/submissions', 'My submissions'],
-  ['/staff/notifications', 'Alerts'],
   ['/staff/profile', 'Profile'],
   ['/staff', 'Home'],
 ]
@@ -47,7 +44,6 @@ function StaffDesktop() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
-  const unread = useUnreadCount()
   const inFlow = FLOW.some((p) => pathname.startsWith(p))
   const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? 'BookHero'
   const [drawer, setDrawer] = useState(false) // 900-1024px: the sidebar opens from the ☰ button
@@ -56,7 +52,6 @@ function StaffDesktop() {
       <NavLink to={to} end={to === '/staff'} className={({ isActive }) => cn('navlink', isActive && 'is-active', extra?.hero && 'navlink--hero')} onClick={() => setDrawer(false)}>
         <Icon size={17} aria-hidden strokeWidth={2} />
         <span>{label}</span>
-        {extra?.count ? <CountBadge value={extra.count} tone="signal" /> : null}
       </NavLink>
     </li>
   )
@@ -79,7 +74,6 @@ function StaffDesktop() {
             <div className="navgroup">
               <span className="navgroup__label">Account</span>
               <ul>
-                {nav('/staff/notifications', 'Alerts', Bell, { count: unread })}
                 {nav('/staff/profile', 'Profile', UserRound)}
               </ul>
             </div>
@@ -111,7 +105,6 @@ function StaffDesktop() {
           <IconButton icon={MenuIcon} label="Open menu" className="topbar__menu" onClick={() => setDrawer(true)} />
           <h1 className="topbar__title">{title}</h1>
           <div className="topbar__right" style={{ marginLeft: 'auto' }}>
-            <IconButton icon={Bell} label={`Alerts${unread ? `, ${unread} unread` : ''}`} badge={unread} onClick={() => navigate('/staff/notifications')} />
             <Menu
               trigger={({ toggle, props }) => (
                 <button className="usermenu" onClick={toggle} {...props}>
@@ -159,7 +152,6 @@ function StaffDesktop() {
 function StaffPhone() {
   const { pathname } = useLocation()
   const { user } = useAuth()
-  const unread = useUnreadCount()
   const inFlow = FLOW.some((p) => pathname.startsWith(p))
 
   return (
@@ -195,14 +187,7 @@ function StaffPhone() {
               <ScanLine size={26} strokeWidth={2.2} aria-hidden />
               <span>Scan</span>
             </NavLink>
-            <NavLink to="/staff/notifications" className={({ isActive }) => cn('tabbar__item', isActive && 'is-active')}>
-              <span className="tabbar__icon">
-                <Bell size={21} aria-hidden />
-                {unread > 0 && <span className="tabbar__dot">{unread > 9 ? '9+' : unread}</span>}
-              </span>
-              <span>Alerts</span>
-            </NavLink>
-            <NavLink to="/staff/profile" className={({ isActive }) => cn('tabbar__item', isActive && 'is-active')}>
+            <NavLink to="/staff/profile" className={({ isActive }) => cn('tabbar__item tabbar__item--wide', isActive && 'is-active')}>
               <UserRound size={21} aria-hidden />
               <span>Profile</span>
             </NavLink>

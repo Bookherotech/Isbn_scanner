@@ -16,7 +16,7 @@ from book_admin.services.activity_service import log_activity, notify, quoted
 from book_admin.services.flag_service import load_categories, match_flags, needs_review
 from inventory.constants import BookStatus
 from inventory.models import Book
-from inventory.services import DuplicateCheckBusy, duplicate_key, duplicate_key_lock, find_duplicates, match_summary
+from inventory.services import DuplicateCheckBusy, duplicate_key, duplicate_key_lock, find_duplicates, match_summary, promote_waiting
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,9 @@ def update_book(book_id, data, admin=None):
                     raise DuplicateSameShelf(f'Already added on Shelf {found["shelf_id"]} with quantity {found["quantity"]}.', match=found)
                 if dup.primary and dup.primary.id == book.id:  # only its own waiting entries match: there is no other copy
                     dup.primary = None
-                if dup.primary and book.status == BookStatus.PENDING:
+                if book.status == BookStatus.PENDING and (not dup.primary or dup.primary.status == BookStatus.OUT_OF_STOCK):
+                    book.linked_item = dup.primary  # none, or the sold-out copy this one now replaces
+                elif dup.primary and book.status == BookStatus.PENDING:
                     outcome, match = 'moved_to_waiting', match_summary(dup.primary)
                     book.status, book.linked_item = BookStatus.WAITING, dup.primary
                     book.match = match
@@ -182,11 +184,17 @@ def approve_book(book_id, admin, push=True):
             raise InvalidState(NO_PRICE)
         if book.cover_hold:
             raise InvalidState('This book is still on the Covers page. Send it on from there first.')
+        replaced = _locked(book.linked_item_id) if book.linked_item_id else None  # a restock: the sold-out copy it replaces
+        if replaced is not None and replaced.status == BookStatus.LIVE:
+            raise NotReady(f'Current stock on {replaced.shelf.code} has not sold out yet.')
         if needs_review(book.status, book.flag_reviewed_at, match_flags(book.title, book.subjects, load_categories())):
             _mark_flag_reviewed(book, admin, 'Reviewed on approval')  # approving a held book counts as reviewing it
+        now = timezone.now()
         book.status = BookStatus.LIVE
         book.stock = book.quantity
-        book.approved_by, book.approved_at = admin, timezone.now()
+        book.approved_by, book.approved_at = admin, now
+        if replaced is not None and replaced.status == BookStatus.OUT_OF_STOCK:
+            _replace_sold_out(book, replaced, admin, now)
         book.save()
         log_activity(action='Approved', kind=ActivityLog.Kind.APPROVAL, target=quoted(book), detail=f'Shelf {book.shelf.code} · qty {book.quantity}', actor=admin, book=book)
         if book.submitted_by_id:
@@ -221,7 +229,24 @@ def _reject(book_id, admin, reason, note):
     if book.submitted_by_id:
         notify(type=Notification.Type.REJECTED, title='Rejected', body=f'{quoted(book)} was rejected: {reason.lower()}.', recipient=book.submitted_by, book=book, push=False)
     _recheck_waiters(book, f'Shelf {book.shelf.code} rejected')
+    sold_out = Book.objects.select_for_update().filter(pk=book.linked_item_id, status=BookStatus.OUT_OF_STOCK).first() if book.linked_item_id else None
+    if sold_out is not None:
+        promote_waiting(sold_out)  # the next entry waiting for that sold-out copy takes its place
     return book
+
+
+def _replace_sold_out(entry, sold_out, admin, now):
+    """`entry` is going live in place of `sold_out`: that one closes, `entry` takes over its Shopify product (a deleted
+    one is replaced on the next push) and the entries waiting behind it now wait behind `entry`. The caller saves `entry`."""
+    restock = sold_out.shelf_id == entry.shelf_id  # new copies counted on the same shelf
+    sold_out.status, sold_out.closed_at = BookStatus.CLOSED, now
+    sold_out.closed_reason = f'Sold out — restocked on {entry.shelf.code}' if restock else f'Sold out — active shelf switched to {entry.shelf.code}'
+    sold_out.save()
+    entry.product_id, entry.previous_shelf = sold_out.product_id, sold_out.shelf
+    entry.sync_status, entry.last_sync_at = sold_out.sync_status, sold_out.last_sync_at
+    Book.objects.filter(status=BookStatus.WAITING, linked_item=sold_out).exclude(pk=entry.pk).update(linked_item=entry, waiting_ready_at=None)
+    if not restock:
+        log_activity(action='Active shelf switched', kind=ActivityLog.Kind.SHELF, target=quoted(entry), detail=f'{sold_out.shelf.code} closed → {entry.shelf.code} active', actor=admin, book=entry)
 
 
 def approve_waiting_entry(entry_id, admin):
@@ -244,22 +269,12 @@ def approve_waiting_entry(entry_id, admin):
             _mark_flag_reviewed(entry, admin, 'Reviewed on approval')  # same as a normal approval
 
         now = timezone.now()
-        primary.status, primary.closed_at = BookStatus.CLOSED, now
-        restock = primary.shelf_id == entry.shelf_id  # new copies counted on the same shelf
-        primary.closed_reason = f'Sold out — restocked on {entry.shelf.code}' if restock else f'Sold out — active shelf switched to {entry.shelf.code}'
-        primary.save()
-
         entry.status, entry.stock = BookStatus.LIVE, entry.quantity
         entry.approved_by, entry.approved_at = admin, now
-        entry.product_id, entry.previous_shelf = primary.product_id, primary.shelf
-        entry.sync_status, entry.last_sync_at = primary.sync_status, primary.last_sync_at
         entry.waiting_ready_at = entry.waiting_ready_at or now
-        entry.save()
-
-        Book.objects.filter(status=BookStatus.WAITING, linked_item=primary).update(linked_item=entry, waiting_ready_at=None)
         log_activity(action='Approved waiting entry', kind=ActivityLog.Kind.APPROVAL, target=quoted(entry), detail=f'Shelf {entry.shelf.code} · qty {entry.quantity}', actor=admin, book=entry)
-        if not restock:
-            log_activity(action='Active shelf switched', kind=ActivityLog.Kind.SHELF, target=quoted(entry), detail=f'{primary.shelf.code} closed → {entry.shelf.code} active', actor=admin, book=entry)
+        _replace_sold_out(entry, primary, admin, now)
+        entry.save()
         notify(type=Notification.Type.WAITING_APPROVED, title='Back in stock', audience=Notification.Audience.ALL, book=entry, push=False,
                body=f'{entry.title} is live again on {entry.shelf.code} — {entry.quantity} units added.')
         if entry.submitted_by_id:
