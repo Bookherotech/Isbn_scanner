@@ -221,7 +221,7 @@ export default function Covers() {
       <PageHeader
         title="Covers"
         eyebrow="Inventory"
-        description="New scans come here first. Drag a photo onto a book’s row (or choose one) to make it the cover, then send the books on to Pending or the Waiting list. A photo replaces the Shopify image; without one, a book already in the Shopify store keeps the store’s image and a new product gets the fetched cover."
+        description="Books new to the store (or deleted from it) come here first. Drag a photo onto a book’s row (or choose one) to make it the cover, then send the books on to Pending or the Waiting list. A photo replaces the Shopify image; without one, a book already in the Shopify store keeps the store’s image and a new product gets the fetched cover."
         actions={
           tab === 'check' &&
           rows.length > 0 && (

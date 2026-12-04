@@ -136,17 +136,15 @@ const RESULT = {
   waiting: { icon: Hourglass, tone: 'waiting', title: 'Added to the waiting list', text: 'This book already exists on another shelf. Your entry has been added to the waiting list.' },
   rejected: { icon: XCircle, tone: 'rejected', title: 'Already on this shelf', text: 'This book is already registered on this shelf.' },
   blocked: { icon: XCircle, tone: 'rejected', title: 'Book not accepted', text: 'The admin has blocked this book, so it was rejected. Keep it aside — don’t put it on a shelf.' },
-  restockDeleted: { icon: Hourglass, tone: 'waiting', title: 'Sent for restock approval', text: 'This book was deleted on Shopify. Your new copies are on the waiting list for the admin to approve.' },
-  restock: { icon: Hourglass, tone: 'waiting', title: 'Sent for restock approval', text: 'This book is sold out on this shelf. Your new copies are on the waiting list for the admin to approve.' },
+  restock: { icon: Clock3, tone: 'pending', title: 'Sent straight to Pending', text: 'This book is already on Shopify and sold out, so your new copies went straight to the admin for approval.' },
   shopify: { icon: Hourglass, tone: 'waiting', title: 'Added to the waiting list', text: 'This book is already in stock on Shopify. Your entry waits until that stock sells out, then goes to the admin for approval.' },
 }
 
 function SubmitResult({ result }) {
   const d = result.draft
   const onShopify = result.result === 'waiting' && result.match?.shopify // units already on Shopify, no other BookHero copy
-  const restock = result.result === 'waiting' && !onShopify && result.match?.shelfId === d.shelfId // sold out on this same shelf
-  const deleted = result.match?.syncStatus === 'deleted'
-  const cfg = RESULT[result.blocked ? 'blocked' : onShopify ? 'shopify' : restock ? (deleted ? 'restockDeleted' : 'restock') : result.result]
+  const restock = result.result === 'pending' && Boolean(result.match) && result.match.syncStatus !== 'deleted' // replaces a sold-out copy
+  const cfg = RESULT[result.blocked ? 'blocked' : onShopify ? 'shopify' : restock ? 'restock' : result.result]
   const Icon = cfg.icon
   const mine = { title: d.values.title, author: d.values.author, isbn: d.isbn }
   return (
@@ -180,13 +178,12 @@ function SubmitResult({ result }) {
         {result.result === 'waiting' && (
           <div className="result__waiting">
             {onShopify && <p className="result__strong">{result.match.quantity} in stock on Shopify.</p>}
-            {!restock && !onShopify && (
+            {!onShopify && (
               <>
                 <ShelfMove from={result.match.shelfId} to={d.shelfId} fromLabel="Current stock" toLabel="Your shelf" />
-                <p>Waiting for the current stock to sell out before this shelf can become active. The admin approves it then.</p>
+                <p>Waiting for the current stock to sell out. Your entry then moves to Pending for the admin to approve.</p>
               </>
             )}
-            {result.ready && <p className="result__ready">{deleted ? 'The current listing was deleted on Shopify' : 'Current stock is already sold out'} — the admin can approve this right away.</p>}
           </div>
         )}
         {result.flagHold && (

@@ -158,22 +158,25 @@ def product_for_book(isbn):
 SCAN_TIMEOUT_SECONDS = 5  # staff are waiting on the submit
 
 
-def shopify_wait(isbn):
-    """The match a new scan waits behind when the store already has units of this ISBN on Shopify, or None (no copy
-    with units, Shopify not set up or not reachable: the scan goes to Pending as before). Stored on the entry as its
-    `match`; 'shopify': True marks it (see integrations.shopify.sync.release_shopify_waits)."""
+def shopify_listing(isbn):
+    """What the store already has of this ISBN, asked when staff submit -> (listed, match).
+
+    listed: there is an active or draft product (or any with units). match: what a new scan waits behind when there are
+    units, else None; stored on the entry as its `match`, 'shopify': True marks it (see sync.release_shopify_waits).
+    (False, None) when Shopify is not set up or not reachable: the scan is treated as a new book."""
     if not is_configured():
-        return None
+        return False, None
     try:
         copies = isbn_copies(isbn, timeout=SCAN_TIMEOUT_SECONDS)
     except ShopifyError as error:
         logger.warning('Could not check the Shopify stock of %s: %s', isbn, error)
-        return None
+        return False, None
     stocked = [c for c in copies if c['available'] > 0]
+    listed = bool(stocked) or any(c['status'] in ('ACTIVE', 'DRAFT') for c in copies)
     if not stocked:
-        return None
+        return listed, None
     first = stocked[0]
-    return {
+    return listed, {
         'item_id': None, 'title': first['title'], 'author': '', 'isbn': isbn, 'shelf_id': first['shelf'] or 'Shopify',
         'quantity': sum(c['available'] for c in stocked), 'status': 'live', 'sync_status': 'synced',
         'shopify': True, 'product_id': first['id'], 'copies': len(copies),
@@ -496,7 +499,7 @@ query Stock($ids: [ID!]!, $location: ID!) {
 """
 
 
-def available_stock(product_ids):
+def available_stock(product_ids, timeout=None):
     """{product_id: available units at our location} for the given numeric IDs.
 
     A product that exists but is not stocked at our location maps to None. Products gone from Shopify are left out.
@@ -505,7 +508,7 @@ def available_stock(product_ids):
     ids = list(dict.fromkeys(str(p) for p in product_ids))
     for start in range(0, len(ids), STOCK_BATCH):
         batch = ids[start:start + STOCK_BATCH]
-        nodes = graphql(STOCK_QUERY, {'ids': [product_gid(p) for p in batch], 'location': location_gid()})['nodes']
+        nodes = graphql(STOCK_QUERY, {'ids': [product_gid(p) for p in batch], 'location': location_gid()}, timeout=timeout)['nodes']
         for node in nodes:
             if node is None:
                 continue  # Shopify has no such product

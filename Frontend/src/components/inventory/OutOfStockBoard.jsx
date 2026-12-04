@@ -21,7 +21,7 @@ export function OutOfStockBoard() {
     <div>
       <div className="oos-intro">
         <p>
-          Detected by the scheduled stock check. A ready waiting-list entry can be approved right here.
+          Sold out or deleted on Shopify. Copies that were waiting move to Pending by themselves.
         </p>
       </div>
       {loading ? (
@@ -111,7 +111,7 @@ function OosDetail({ d }) {
         <h3>Waiting-list entries</h3>
         {d.waitingEntries.length === 0 ? (
           <p className="oos__empty">
-            <PackageX size={15} aria-hidden /> No waiting-list entry for this book. Restock it in Shopify, or a staff member can submit copies from another shelf.
+            <PackageX size={15} aria-hidden /> Nothing is waiting here. Restock it in Shopify, or a staff member can scan new copies: they go to Pending.
           </p>
         ) : (
           <ul className="oos__waiting">
@@ -131,7 +131,7 @@ function OosDetail({ d }) {
         )}
       </section>
       <p className="oos__foot">
-        <Store size={13} aria-hidden /> Stock is read from Shopify by polling. No webhooks in this release.
+        <Store size={13} aria-hidden /> Stock changes come from Shopify, with a scheduled check as backup.
       </p>
     </article>
   )
