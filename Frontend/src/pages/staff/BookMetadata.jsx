@@ -22,6 +22,7 @@ import { cn, priceError } from '../../utils/format'
 import { PriceBox } from '../../components/books/PriceBox'
 
 const FIELDS = ['title', 'author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'price', 'description', 'genre', 'language'] // price: typed by staff, never fetched
+const QUICK_PRICES = [5, 10, 20, 30, 40] // AED, one tap instead of typing
 const EMPTY = { title: '', author: '', publisher: '', year: '', pages: '', format: '', dimensions: '', price: '', description: '', genre: '', subgenres: [], language: '' }
 const pickValues = (m) => ({ ...Object.fromEntries(FIELDS.map((k) => [k, m?.[k] ?? ''])), subgenres: m?.subgenres || [] })
 const isEmpty = (v) => String(v ?? '').trim() === ''
@@ -435,7 +436,7 @@ export default function BookMetadata() {
               noValidate
             >
               {/* First and always editable: the books' sources have no price, staff type it. It becomes the Shopify price. */}
-              <PriceBox id="m-price" className="meta-form__wide" value={values.price} onChange={set('price')} error={showErrors && errors.price} hint="The price the book sells for on the store." />
+              <PriceBox id="m-price" className="meta-form__wide" value={values.price} onChange={set('price')} quick={QUICK_PRICES} onPick={(price) => setValues((v) => ({ ...v, price }))} error={showErrors && errors.price} hint="The price the book sells for on the store." />
               <Field label="Title" htmlFor="m-title" error={showErrors && errors.title} badge={edited('title') && <EditedTag />}>
                 <Input
                   id="m-title"
