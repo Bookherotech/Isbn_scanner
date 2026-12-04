@@ -346,6 +346,8 @@
   color: var(--ink);
   border-radius: 18px 18px 0 0;
 }
+.scanner.is-print .scanner__laser { display: none; }
+.scanner__found { text-align: center; font-size: 22px; font-weight: 700; color: var(--ink); padding: 10px; border-radius: 10px; background: var(--hero-subtle); border: 1.5px solid var(--hero-line); }
 .scanner__sheet-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .scanner__picks { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; scroll-snap-type: x mandatory; }
 .scanner__picks::-webkit-scrollbar { display: none; }

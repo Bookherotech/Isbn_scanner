@@ -19,6 +19,8 @@
    A product linked on approval also gets the book's description (when the book has one).
 5. Price: the book's AED price (typed by staff / an admin) is the variant price of a new product, and replaces the
    price of a product it is linked or pushed to; a book without a price leaves the product's price alone.
+6. Sales channels: once a book is on Shopify, its product is switched on for the channels in
+   SHOPIFY_SALES_CHANNELS (empty = none). Once per product: a channel an admin switches off later stays off.
 
 Shopify is never called inside a database transaction, so a slow API never holds row locks.
 """
@@ -26,6 +28,7 @@ Shopify is never called inside a database transaction, so a slow API never holds
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -39,13 +42,14 @@ from integrations.shopify.client import is_configured
 from integrations.shopify.exceptions import ProductGone, ShopifyError, ShopifyNotConfigured
 from integrations.shopify.products import (
     add_tags, attach_image, available_stock, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, isbn_copies, numeric_id,
-    product_for_book, product_gid, product_media, set_available, set_description, set_shelf_location, shop_info,
+    product_for_book, product_gid, product_media, publish_to_channels, sales_channels, set_available, set_description, set_shelf_location, shop_info,
 )
 
 logger = logging.getLogger(__name__)
 
 PUBLISH_BATCH = 25  # books put on Shopify per run; the rest follow on the next runs
 IMAGE_BATCH = 10  # images uploaded per run
+CHANNEL_BATCH = 25  # products switched on for the sales channels per run
 STOCK_STATUSES = (BookStatus.LIVE, BookStatus.OUT_OF_STOCK)
 SYNCED, SYNCING, FAILED, DELETED = 'synced', 'syncing', 'failed', 'deleted'
 NOT_STOCKED = 'The product exists on Shopify but is not stocked at our location, so its stock could not be read.'
@@ -145,6 +149,7 @@ def publish_book(book_id):
         log_activity(action=action, kind=K.SHOPIFY, target=quoted(book), detail=detail, actor_type=A.SHOPIFY, book=book)
     book.product_id, book.sync_status, book.sync_error, book.last_sync_at = product_id, SYNCED, '', now
     push_image(book)
+    publish_channels(book)  # after the image, so the product never shows without it
     return book
 
 
@@ -188,6 +193,39 @@ def push_images(limit=IMAGE_BATCH):
     copy_waiting = Q(cover_photo='') & ~Q(cached_cover='') & ~Q(shopify_image=F('cached_cover'))
     books = Book.objects.filter(photo_waiting | copy_waiting, status__in=STOCK_STATUSES).exclude(product_id='').exclude(NEEDS_PUSH).exclude(sync_status=DELETED)
     return sum(1 for book in books.order_by('-id')[:limit] if push_image(book))
+
+
+def publish_channels(book):
+    """Switch the book's product on for the sales channels in SHOPIFY_SALES_CHANNELS. -> True if it was done now.
+
+    A problem here never fails the book: stock and product stay synced, and the next run tries again.
+    """
+    if not settings.SHOPIFY_SALES_CHANNELS or not book.product_id or book.shopify_channels == book.product_id:
+        return False
+    try:
+        channels, missing, available = sales_channels()
+        if not channels:
+            raise ShopifyError(f'None of the channels in SHOPIFY_SALES_CHANNELS are in the store. It has: {", ".join(available) or "none"}.')
+        publish_to_channels(book.product_id, channels.values())
+    except ShopifyError as error:
+        logger.warning('Could not switch on the sales channels of book %s: %s', book.pk, error)
+        if not ActivityLog.objects.filter(book=book, action='Sales channels not set').exists():
+            log_activity(action='Sales channels not set', kind=K.SHOPIFY, target=quoted(book), detail=str(error), actor_type=A.SHOPIFY, result=R.WARNING, book=book)
+        return False
+    Book.objects.filter(pk=book.pk).update(shopify_channels=book.product_id)
+    book.shopify_channels = book.product_id
+    detail = f'Product {book.product_id} · {", ".join(channels)}' + (f' · not in the store: {", ".join(missing)}' if missing else '')
+    log_activity(action='Sales channels on', kind=K.SHOPIFY, target=quoted(book), detail=detail, actor_type=A.SHOPIFY, result=R.WARNING if missing else R.SUCCESS, book=book)
+    return True
+
+
+def publish_pending_channels(limit=CHANNEL_BATCH):
+    """publish_channels for books on Shopify whose product has not been switched on yet (approved before the channels
+    were set up, or a try that failed), newest first. -> how many were done."""
+    if not settings.SHOPIFY_SALES_CHANNELS:
+        return 0
+    books = Book.objects.filter(status__in=STOCK_STATUSES).exclude(product_id='').exclude(NEEDS_PUSH).exclude(sync_status=DELETED).exclude(shopify_channels=F('product_id'))
+    return sum(1 for book in books.order_by('-id')[:limit] if publish_channels(book))
 
 
 def publish_pending(limit=PUBLISH_BATCH):
@@ -354,7 +392,8 @@ def run_sync(force=False):
         return {'error': str(error)}
     reminders = send_reminders()
     images = push_images()
+    channels = publish_pending_channels()
     AppSettings.objects.filter(pk=1).update(last_stock_check_at=now)
     if not was_connected:
         log_activity(action='Connected', kind=K.SHOPIFY, target='Shopify', detail=f'Store {AppSettings.load().store_domain}', actor_type=A.SHOPIFY)
-    return {'published': published, **stock, 'to_pending': released, 'reminders': reminders, 'images': images}
+    return {'published': published, **stock, 'to_pending': released, 'reminders': reminders, 'images': images, 'channels': channels}

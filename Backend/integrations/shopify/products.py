@@ -251,6 +251,45 @@ def create_product(book, quantity):
     return created['id'], created['variants']['nodes'][0]['inventoryItem']['id']
 
 
+CHANNELS_QUERY = """
+query SalesChannels { publications(first: 100) { nodes { id name } } }
+"""
+
+CHANNELS_MUTATION = """
+mutation PublishBook($id: ID!, $input: [PublicationInput!]!) {
+  publishablePublish(id: $id, input: $input) { userErrors { field message } }
+}
+"""
+
+CHANNELS_CACHE_KEY = 'shopify:publications'
+CHANNELS_CACHE_SECONDS = 5 * 60
+
+
+def sales_channels():
+    """The sales channels named in SHOPIFY_SALES_CHANNELS -> ({name in the store: publication GID}, [names the store
+    does not have], [every name the store has]). Needs the app scope read_publications."""
+    nodes = cache.get(CHANNELS_CACHE_KEY)
+    if nodes is None:
+        nodes = graphql(CHANNELS_QUERY)['publications']['nodes']
+        cache.set(CHANNELS_CACHE_KEY, nodes, CHANNELS_CACHE_SECONDS)
+    store = {str(n.get('name') or '').casefold(): n for n in nodes}
+    found, missing = {}, []
+    for name in settings.SHOPIFY_SALES_CHANNELS:
+        node = store.get(name.casefold())
+        if node:
+            found[node['name']] = node['id']
+        else:
+            missing.append(name)
+    return found, missing, [n.get('name') or '' for n in nodes]
+
+
+def publish_to_channels(product_id, publication_ids):
+    """Switch the product on for those sales channels (already on is fine). Needs the app scope write_publications.
+    A DRAFT product is switched on too, but customers only see it once it is ACTIVE."""
+    result = graphql(CHANNELS_MUTATION, {'id': product_gid(product_id), 'input': [{'publicationId': i} for i in publication_ids]})
+    raise_user_errors(result['publishablePublish'])
+
+
 SHELF_FIELD = {'namespace': 'custom', 'key': 'shelf_location', 'type': 'single_line_text_field'}
 SHELF_DEFINITION_CACHE_KEY = 'shopify:shelf-definition'
 
