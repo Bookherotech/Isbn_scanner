@@ -18,6 +18,9 @@ import { BookCell, BookCover } from '../../components/books/BookCover'
 import { Person } from '../../components/inventory/Filters'
 import { cn, formatDateTime, formatTime, timeAgo } from '../../utils/format'
 
+/** What the copy an entry waits behind has left, in words (a copy not approved yet has no stock). */
+const leftOf = (linked, suffix) => (linked.stock == null ? (linked.status === 'pending' ? 'In Pending' : 'Not live yet') : `${linked.stock} left${suffix}`)
+
 export default function WaitingList() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'ready'
@@ -51,7 +54,7 @@ export default function WaitingList() {
       render: (r) => (
         <span className="cell-stack">
           <ShelfTag id={r.linked.shelfId} size="sm" variant={r.ready ? 'muted' : 'solid'} />
-          <span className={cn('cell-note num', r.ready && 'is-warn')}>{r.ready ? (r.linked.syncStatus === 'deleted' ? 'Deleted on Shopify' : 'Sold out') : `${r.linked.stock} left`}</span>
+          <span className={cn('cell-note num', r.ready && 'is-warn')}>{r.ready ? (r.linked.syncStatus === 'deleted' ? 'Deleted on Shopify' : 'Sold out') : leftOf(r.linked, '')}</span>
         </span>
       ),
     },
@@ -108,7 +111,7 @@ export default function WaitingList() {
     <div>
       <PageHeader
         title="Waiting list & stock"
-        description="The same title + author is already on another shelf. When that stock sells out, the entry becomes Ready for approval — approving adds its quantity to the same Shopify product and makes its shelf active. Sold-out books are under Out of stock."
+        description="The same title + author is already on another shelf or in the store. When that stock sells out, the entry moves to Pending — approving it adds its quantity to the same Shopify product and makes its shelf active. Sold-out books are under Out of stock."
       />
       <div className="flowstrip" aria-label="How the waiting list works">
         <span>
@@ -117,7 +120,7 @@ export default function WaitingList() {
         <span className="flowstrip__arrow" aria-hidden />
         <span>Stock check finds 0 on Shopify</span>
         <span className="flowstrip__arrow" aria-hidden />
-        <span className="flowstrip__hl">Ready for approval · admin notified</span>
+        <span className="flowstrip__hl">Moves to Pending · admin notified</span>
         <span className="flowstrip__arrow" aria-hidden />
         <span>Admin approves</span>
         <span className="flowstrip__arrow" aria-hidden />
@@ -267,7 +270,7 @@ function WaitingDrawer({ entry, onClose }) {
             <div className="transfer__shelf transfer__shelf--from">
               <span className="transfer__lbl">{phase === 'done' ? 'Closed' : 'Current shelf'}</span>
               <ShelfTag id={from} size="lg" variant={phase === 'done' || e.ready ? 'muted' : 'solid'} strike={phase === 'done'} />
-              <span className="transfer__qty num">{e.ready || phase === 'done' ? (e.linked?.syncStatus === 'deleted' ? 'Deleted on Shopify' : '0 left · sold out') : `${e.linked.stock} left on Shopify`}</span>
+              <span className="transfer__qty num">{e.ready || phase === 'done' ? (e.linked?.syncStatus === 'deleted' ? 'Deleted on Shopify' : '0 left · sold out') : leftOf(e.linked, ' on Shopify')}</span>
             </div>
             <div className="transfer__arrow" aria-hidden>
               <ArrowDown size={18} />
@@ -308,7 +311,7 @@ function WaitingDrawer({ entry, onClose }) {
           <div className="callout callout--note">
             <Hourglass size={16} aria-hidden />
             <p>
-              Waiting for shelf <strong>{from}</strong> to sell out ({e.linked.stock} left). The stock check runs every 10 minutes; you’ll get a push when it reaches 0.
+              Waiting for shelf <strong>{from}</strong> to sell out ({leftOf(e.linked, '')}). When it reaches 0, this entry moves to <strong>Pending</strong> for approval and you’re notified.
             </p>
           </div>
         ) : null}

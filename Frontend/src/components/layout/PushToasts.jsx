@@ -8,7 +8,8 @@ const POLL_MS = 20_000
 
 /**
  * In-app toasts styled like an OS notification: every 20 seconds, new push notifications for the
- * signed-in user (stock-outs, waiting list ready, ...) are fetched and shown for a few seconds.
+ * signed-in admin (stock-outs, waiting list ready, ...) are fetched and shown for a few seconds.
+ * Notifications are hidden in the staff app, so staff get none.
  */
 export function PushToasts() {
   const { user } = useAuth()
@@ -16,10 +17,10 @@ export function PushToasts() {
   const shown = useRef(new Set())
   const [items, setItems] = useState([])
   const navigate = useNavigate()
-  const signedIn = !!user
+  const enabled = !!user && user.role !== 'staff'
 
   useEffect(() => {
-    if (!signedIn) return undefined
+    if (!enabled) return undefined
     let alive = true
     const check = async () => {
       try {
@@ -40,15 +41,14 @@ export function PushToasts() {
       alive = false
       clearInterval(id)
     }
-  }, [signedIn])
+  }, [enabled])
 
-  if (!items.length) return null
-  const target = user.role === 'admin' ? '/admin/notifications' : '/staff/notifications'
+  if (!enabled || !items.length) return null
   return (
     <div className="push-region" aria-live="polite">
       {items.map((n) => (
         <div key={n.id} className="push">
-          <button className="push__body" onClick={() => navigate(n.type === 'waiting_ready' && user.role === 'admin' ? '/admin/waiting-list' : target)}>
+          <button className="push__body" onClick={() => navigate(n.type === 'waiting_ready' ? '/admin/waiting-list' : '/admin/notifications')}>
             <img src="/logo.webp" alt="" width={34} height={34} />
             <span>
               <span className="push__app">

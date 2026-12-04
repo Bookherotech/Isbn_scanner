@@ -8,6 +8,7 @@ from django.utils import timezone
 from inventory.constants import BookSource, BookStatus
 from inventory.models import Book
 from inventory.services.cover_cache import cache_cover_soon
+from inventory.services.restock import promote_waiting
 from inventory.services.duplicate_check import find_duplicates, match_summary
 from inventory.services.locks import duplicate_key_lock
 from inventory.services.normalize import duplicate_key
@@ -35,17 +36,19 @@ def _text(value):
 
 def create_submission(*, user, shelf, isbn, title, author, publisher='', year=None, pages=None, format='', dimensions='', price=None,  # noqa: A002 - the book's format
                       source=BookSource.MANUAL, subjects=None, fetched=None, cover_url='', cover_photo=None, description='', genre='', subgenres=None, language='', quantity,
-                      shopify_match=None, blocked=None):
+                      shopify_match=None, shopify_listed=False, blocked=None):
     """Save one submission and apply the duplicate rule, all in one transaction.
 
     Arguments are already validated (see staff_api SubmissionCreateSerializer).
     `fetched` may carry 'isbn': the ISBN first scanned/typed, so a corrected ISBN counts as an edit.
     `cover_photo`: a cleaned image file (see cover_photo.clean_cover_photo) or None.
-    `shopify_match`: integrations.shopify.shopify_wait(isbn), asked before (never inside the transaction): when the store
-    already has units of this ISBN on Shopify and BookHero has no other copy, the entry goes on the waiting list until
-    they sell out (then the sync moves it to Pending), instead of straight to Pending.
+    `shopify_listed`, `shopify_match`: integrations.shopify.shopify_listing(isbn), asked before (never inside the
+    transaction): whether the store has a product for this ISBN, and the match to wait behind when it has units.
     `blocked`: the admin's BlockedBook for this ISBN, if any: the entry is saved as auto-rejected (its reason as the note).
-    A pending / waiting entry starts on the admin Covers page (cover_hold): it joins Pending / Waiting list once the admin sends it on.
+    A book that is new to the store (or whose product was deleted) starts on the admin Covers page (cover_hold): it joins
+    Pending / Waiting list once the admin sends it on. A book the store already has skips Covers:
+      - with stock       -> Waiting list; it moves to Pending when that stock sells out
+      - with no stock    -> straight to Pending (approving it replaces BookHero's sold-out entry, if there is one)
     Raises DuplicateCheckBusy if another submission of the same book holds the lock for too long.
     """
     values = {'title': title, 'author': author, 'publisher': publisher, 'year': year, 'pages': pages}
@@ -89,24 +92,34 @@ def create_submission(*, user, shelf, isbn, title, author, publisher='', year=No
             book.match = match
             book.save()
             outcome = SubmissionResult(REJECTED, book, match)
-        elif dup.primary:
-            match = match_summary(dup.primary)
-            ready = dup.primary.status == BookStatus.OUT_OF_STOCK
-            book.status = BookStatus.WAITING
-            book.linked_item = dup.primary
-            book.match = match
-            book.waiting_ready_at = now if ready else None
-            book.save()
-            outcome = SubmissionResult(WAITING, book, match, ready)
-        elif shopify_match:
-            book.status = BookStatus.WAITING
-            book.match = shopify_match
-            book.save()
-            outcome = SubmissionResult(WAITING, book, shopify_match)
         else:
-            book.status = BookStatus.PENDING
-            book.save()
-            outcome = SubmissionResult(PENDING, book)
+            primary = dup.primary
+            if primary is not None and primary.status == BookStatus.OUT_OF_STOCK:
+                primary = promote_waiting(primary) or primary  # someone already waiting for it goes first
+            in_store = shopify_listed or bool(shopify_match) or any(
+                b.status == BookStatus.LIVE or (b.status == BookStatus.OUT_OF_STOCK and b.sync_status != 'deleted') for b in dup.matches)
+            book.cover_hold = not in_store
+            if shopify_match and (primary is None or primary.status == BookStatus.OUT_OF_STOCK):
+                book.status = BookStatus.WAITING
+                book.match = shopify_match
+                book.save()
+                outcome = SubmissionResult(WAITING, book, shopify_match)
+            elif primary is not None and primary.status == BookStatus.OUT_OF_STOCK:  # nothing to wait for: this one replaces it
+                book.status = BookStatus.PENDING
+                book.linked_item = primary
+                book.save()
+                outcome = SubmissionResult(PENDING, book, match_summary(primary))
+            elif primary is not None:
+                match = match_summary(primary)
+                book.status = BookStatus.WAITING
+                book.linked_item = primary
+                book.match = match
+                book.save()
+                outcome = SubmissionResult(WAITING, book, match)
+            else:
+                book.status = BookStatus.PENDING
+                book.save()
+                outcome = SubmissionResult(PENDING, book)
 
         if not book.cover_photo:
             transaction.on_commit(lambda: cache_cover_soon(book.pk))

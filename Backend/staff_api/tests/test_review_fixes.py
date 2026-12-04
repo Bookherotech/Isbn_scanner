@@ -60,10 +60,11 @@ class WaitingPrimaryTests(StaffApiTestCase):
 
     def test_waiting_entries_still_wait_behind_an_active_entry(self):
         live = make_book(self.other_staff, self.a02, title='Same Book', author='Same Author', status=BookStatus.OUT_OF_STOCK, stock=0)
-        make_book(self.other_staff, self.c06, title='Same Book', author='Same Author', status=BookStatus.WAITING, linked_item=live)
+        first = make_book(self.other_staff, self.c06, title='Same Book', author='Same Author', status=BookStatus.WAITING, linked_item=live)
         response = self.client.post(self.url, BODY, format='json')
-        self.assertEqual(response.data['item']['linked']['id'], live.id)
-        self.assertTrue(response.data['ready'])
+        first.refresh_from_db()
+        self.assertEqual((first.status, first.linked_item_id), (BookStatus.PENDING, live.id))  # nothing left to wait for: the older entry is up
+        self.assertEqual((response.data['result'], response.data['item']['linked']['id']), ('waiting', first.id))
 
 
 class LongTitleTests(StaffApiTestCase):

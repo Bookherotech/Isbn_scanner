@@ -61,13 +61,11 @@ class SubmissionCreateApiTests(StaffApiTestCase):
         self.assertFalse(item['ready'])
         self.assertIsNone(Book.objects.get(pk=item['id']).waiting_ready_at)
 
-    def test_waiting_entry_is_ready_when_the_current_stock_is_sold_out(self):
-        make_book(self.other_staff, self.a02, status=BookStatus.OUT_OF_STOCK, stock=0)
+    def test_a_sold_out_book_goes_straight_to_pending(self):
+        sold_out = make_book(self.other_staff, self.a02, status=BookStatus.OUT_OF_STOCK, stock=0)
         response = self.submit()
-        self.assertEqual(response.data['result'], 'waiting')
-        self.assertTrue(response.data['ready'])
-        self.assertTrue(response.data['item']['ready'])
-        self.assertIsNotNone(Book.objects.get(pk=response.data['item']['id']).waiting_ready_at)
+        self.assertEqual((response.data['result'], response.data['item']['linked']['id']), ('pending', sold_out.id))
+        self.assertFalse(Book.objects.get(pk=response.data['item']['id']).cover_hold)  # the store has it: no Covers step
 
     def test_a_pending_entry_on_another_shelf_also_counts(self):
         pending = make_book(self.other_staff, self.a02)

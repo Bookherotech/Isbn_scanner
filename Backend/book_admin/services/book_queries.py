@@ -33,7 +33,7 @@ def book_queryset():
 
 def with_open_waiting(queryset):
     """Adds `open_waiting` to each book: the waiting-list entries behind it, in the same two queries for the whole page."""
-    waiting = Book.objects.filter(status=BookStatus.WAITING).select_related('shelf', 'submitted_by').order_by('submitted_at', 'id')
+    waiting = Book.objects.filter(status=BookStatus.WAITING, cover_hold=False).select_related('shelf', 'submitted_by').order_by('submitted_at', 'id')
     return queryset.prefetch_related(Prefetch('waiting_entries', queryset=waiting, to_attr='open_waiting'))
 
 

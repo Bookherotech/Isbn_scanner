@@ -5,10 +5,11 @@
    (SHOPIFY_PRODUCT_STATUS) is linked to that product, not duplicated; with DRAFT an ACTIVE product is never touched
    (a new draft is made). See products.product_for_book.
    A waiting-list entry approved onto an existing product pushes its new quantity.
-2. Stock check: Shopify's 'available' count is read back. 0 -> out of stock (waiting-list entries become ready,
-   everyone is notified); back above 0 (restocked in Shopify) -> live again. A product deleted in Shopify ->
-   out of stock with sync status 'deleted' (shown as "Deleted on Shopify"); it is not checked again, and a
-   waiting-list entry approved after it gets a new product. A product not stocked at our location is left as it is,
+2. Stock check: Shopify's 'available' count is read back. 0 -> out of stock (the oldest waiting-list entry moves to
+   Pending, everyone is notified); back above 0 (restocked in Shopify) -> live again, and a restock still pending goes
+   back to waiting. A product deleted in Shopify -> out of stock with sync status 'deleted' (shown as "Deleted on
+   Shopify"); it is not checked again, and the entry moved to Pending goes through the Covers page, as a new product
+   is made for it. A product not stocked at our location is left as it is,
    admins are told once, and it is checked again on every run.
    Waiting-list entries waiting on the store's own stock (the ISBN had units on Shopify when it was scanned, see
    inventory.services.submission_service) move to Pending for approval once every copy is at 0 (release_shopify_waits).
@@ -37,11 +38,12 @@ from book_admin.models import ActivityLog, AppSettings, Notification
 from book_admin.services.activity_service import log_activity, notify, quoted
 from inventory.constants import BookStatus
 from inventory.models import Book
+from inventory.services import duplicate_key, match_summary, promote_waiting
 from integrations.shopify.category import set_book_category
 from integrations.shopify.client import is_configured
 from integrations.shopify.exceptions import ProductGone, ShopifyError, ShopifyNotConfigured
 from integrations.shopify.products import (
-    add_tags, attach_image, available_stock, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, isbn_copies, numeric_id,
+    SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, isbn_copies, numeric_id,
     product_for_book, product_gid, product_media, publish_to_channels, sales_channels, set_available, set_description, set_shelf_location, shop_info,
 )
 
@@ -238,6 +240,47 @@ def publish_pending(limit=PUBLISH_BATCH):
     return sum(1 for book_id in ids if publish_book(book_id))
 
 
+def _tell_moved(entry, why):
+    """Log and tell admins that a waiting-list entry is now up for approval."""
+    where = 'Covers, then Pending' if entry.cover_hold else 'Pending'
+    log_activity(action='Moved to pending', kind=K.WAITING, target=quoted(entry), book=entry, result=R.INFO, actor_type=A.SHOPIFY,
+                 detail=f'{why} · shelf {entry.shelf.code} now in {where}')
+    notify(type=Notification.Type.NEW_SUBMISSION, title='Ready for approval', audience=Notification.Audience.ADMIN, book=entry,
+           body=f'{why}: {quoted(entry)} on {entry.shelf.code} moved to {where}.')
+
+
+def _back_to_waiting(book):
+    """`book` has stock again: a restock of it that is still pending goes back to waiting behind it."""
+    for entry in Book.objects.select_for_update(of=('self',)).select_related('shelf').filter(status=BookStatus.PENDING, linked_item=book):
+        entry.status, entry.match = BookStatus.WAITING, match_summary(book)
+        entry.save(update_fields=['status', 'match', 'updated_at'])
+        Book.objects.filter(status=BookStatus.WAITING, linked_item=entry).update(linked_item=book, match=match_summary(book))
+        log_activity(action='Waiting list updated', kind=K.WAITING, target=quoted(entry), book=entry, result=R.INFO, actor_type=A.SHOPIFY,
+                     detail=f'Restocked on Shopify · waits behind {book.shelf.code} again')
+    Book.objects.filter(status=BookStatus.WAITING, linked_item=book).update(waiting_ready_at=None)
+
+
+def refresh_copies(title, author):
+    """Before a new scan of this book is judged, read Shopify's stock of BookHero's copies now, in case no webhook or
+    run has told us yet that one sold out or was deleted. Does nothing when Shopify is not set up or not reachable."""
+    if not is_configured():
+        return
+    books = list(Book.objects.filter(duplicate_key=duplicate_key(title, author), status__in=STOCK_STATUSES).exclude(product_id='').exclude(NEEDS_PUSH).exclude(sync_status=DELETED))
+    if not books:
+        return
+    try:
+        stock = available_stock((b.product_id for b in books), timeout=SCAN_TIMEOUT_SECONDS)
+    except ShopifyError as error:
+        logger.warning('Could not check the Shopify stock before a scan: %s', error)
+        return
+    now = timezone.now()
+    for book in books:
+        if book.product_id not in stock:
+            _mark_deleted(book.pk, now)
+        elif stock[book.product_id] is not None:
+            _apply_stock(book.pk, stock[book.product_id], now)
+
+
 def _apply_stock(book_id, available, now):
     """Save Shopify's count on one book and handle sold out / restocked. -> 'sold_out' | 'restocked' | None."""
     with transaction.atomic():
@@ -246,22 +289,19 @@ def _apply_stock(book_id, available, now):
             return None
         change = None
         book.stock, book.sync_status, book.sync_error, book.last_sync_at = available, SYNCED, '', now
-        waiting = Book.objects.filter(status=BookStatus.WAITING, linked_item=book)
         if book.status == BookStatus.LIVE and available == 0:
             change = 'sold_out'
             book.status, book.stock_out_at = BookStatus.OUT_OF_STOCK, now
-            ready = list(waiting.select_related('shelf').order_by('submitted_at'))
-            waiting.update(waiting_ready_at=now)
+            moved = promote_waiting(book)
             log_activity(action='Sold out', kind=K.STOCK, target=quoted(book), detail=f'Shelf {book.shelf.code} · 0 left on Shopify', actor_type=A.SHOPIFY, result=R.WARNING, book=book)
             notify(type=Notification.Type.STOCK_OUT, title='Out of stock', audience=Notification.Audience.ALL, book=book,
-                   body=f'{book.title} sold out on {book.shelf.code}.' + (' A waiting-list entry is ready for approval.' if ready else ''))
-            if ready:
-                notify(type=Notification.Type.WAITING_READY, title='Waiting list ready', audience=Notification.Audience.ADMIN, book=ready[0],
-                       body=f'{book.title} is out of stock — the entry on {ready[0].shelf.code} is ready for approval.')
+                   body=f'{book.title} sold out on {book.shelf.code}.' + (' The waiting-list entry moved to Pending.' if moved else ''))
+            if moved:
+                _tell_moved(moved, f'Sold out on {book.shelf.code}')
         elif book.status == BookStatus.OUT_OF_STOCK and available > 0:
             change = 'restocked'
             book.status, book.stock_out_at = BookStatus.LIVE, None
-            waiting.update(waiting_ready_at=None)
+            _back_to_waiting(book)
             log_activity(action='Restocked', kind=K.STOCK, target=quoted(book), detail=f'Shelf {book.shelf.code} · {available} available on Shopify', actor_type=A.SHOPIFY, book=book)
         book.save(update_fields=['stock', 'status', 'stock_out_at', 'sync_status', 'sync_error', 'last_sync_at', 'updated_at'])
     return change
@@ -280,16 +320,13 @@ def _mark_deleted(book_id, now, force=False):
         book.status, book.stock, book.stock_out_at = BookStatus.OUT_OF_STOCK, 0, book.stock_out_at or now
         book.sync_status, book.sync_error, book.last_sync_at = DELETED, 'The product was deleted on Shopify.', now
         book.save(update_fields=['status', 'stock', 'stock_out_at', 'sync_status', 'sync_error', 'last_sync_at', 'updated_at'])
-        waiting = Book.objects.filter(status=BookStatus.WAITING, linked_item=book)
-        ready = list(waiting.select_related('shelf').order_by('submitted_at'))
-        if was_live:
-            waiting.update(waiting_ready_at=now)
+        Book.objects.filter(status=BookStatus.PENDING, linked_item=book).update(cover_hold=True)  # a new product now: Covers first
+        moved = promote_waiting(book)
         log_activity(action='Deleted on Shopify', kind=K.SHOPIFY, target=quoted(book), detail=f'Product {book.product_id} · shelf {book.shelf.code}', actor_type=A.SHOPIFY, result=R.WARNING, book=book)
         notify(type=Notification.Type.SYNC_FAILED, title='Deleted on Shopify', audience=Notification.Audience.ADMIN, book=book,
-               body=f'{quoted(book)} was deleted on Shopify, so it is now out of stock.' + (' A waiting-list entry is ready for approval.' if ready else ''))
-        if was_live and ready:
-            notify(type=Notification.Type.WAITING_READY, title='Waiting list ready', audience=Notification.Audience.ADMIN, book=ready[0],
-                   body=f'{book.title} is out of stock — the entry on {ready[0].shelf.code} is ready for approval.')
+               body=f'{quoted(book)} was deleted on Shopify, so it is now out of stock.' + (' The waiting-list entry is on the Covers page, then Pending.' if moved else ''))
+        if moved:
+            _tell_moved(moved, f'Deleted on Shopify (shelf {book.shelf.code})')
     return True
 
 
@@ -334,7 +371,8 @@ def release_shopify_waits(limit=SHOPIFY_WAIT_BATCH):
     entries = list(Book.objects.filter(status=BookStatus.WAITING, linked_item__isnull=True, match__shopify=True).select_related('shelf').order_by('submitted_at')[:limit])
     moved = 0
     for entry in entries:
-        left = sum(c['available'] for c in isbn_copies(entry.isbn))
+        copies = isbn_copies(entry.isbn)
+        left = sum(c['available'] for c in copies)
         with transaction.atomic():
             book = Book.objects.select_for_update().select_related('shelf').filter(pk=entry.pk, status=BookStatus.WAITING, linked_item__isnull=True).first()
             if book is None or not (book.match or {}).get('shopify'):
@@ -345,11 +383,9 @@ def release_shopify_waits(limit=SHOPIFY_WAIT_BATCH):
                     book.save(update_fields=['match', 'updated_at'])
                 continue
             book.status, book.match, book.waiting_ready_at = BookStatus.PENDING, None, None
-            book.save(update_fields=['status', 'match', 'waiting_ready_at', 'updated_at'])
-            log_activity(action='Moved to pending', kind=K.WAITING, target=quoted(book), book=book, result=R.INFO, actor_type=A.SHOPIFY,
-                         detail=f'Sold out on Shopify · shelf {book.shelf.code} ready for review')
-            notify(type=Notification.Type.WAITING_READY, title='Ready for approval', audience=Notification.Audience.ADMIN, book=book,
-                   body=f'{book.title} is sold out on Shopify — the entry on {book.shelf.code} moved to Pending for approval.')
+            book.cover_hold = book.cover_hold or not copies  # the product was deleted: a new one is made, Covers first
+            book.save(update_fields=['status', 'match', 'waiting_ready_at', 'cover_hold', 'updated_at'])
+            _tell_moved(book, 'Sold out on Shopify' if copies else 'Deleted on Shopify')
             moved += 1
     return moved
 
@@ -361,10 +397,10 @@ def send_reminders():
     for book in Book.objects.filter(status=BookStatus.OUT_OF_STOCK, stock_out_at__lte=cutoff).select_related('shelf'):
         if Notification.objects.filter(type=Notification.Type.STOCK_OUT_REMINDER, book=book, created_at__gte=book.stock_out_at).exists():
             continue
-        waiting = Book.objects.filter(status=BookStatus.WAITING, linked_item=book).exists()
+        restock = Book.objects.filter(status=BookStatus.PENDING, linked_item=book).exists()
         missing = ' Its Shopify product was deleted.' if book.sync_status == DELETED else ''
         notify(type=Notification.Type.STOCK_OUT_REMINDER, title='Still out of stock', audience=Notification.Audience.ADMIN, book=book,
-               body=f'{book.title} ({book.shelf.code}) is still out of stock.{missing}' + (' Approve the waiting-list entry.' if waiting else ' Restock it in Shopify.' if not missing else ''))
+               body=f'{book.title} ({book.shelf.code}) is still out of stock.{missing}' + (' Approve its new copies in Pending.' if restock else ' Restock it in Shopify.' if not missing else ''))
         sent += 1
     return sent
 

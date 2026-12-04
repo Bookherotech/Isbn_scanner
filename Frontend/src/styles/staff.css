@@ -85,6 +85,7 @@
   border-radius: 8px;
   transition: color var(--t-1);
 }
+.tabbar__item--wide { grid-column: span 2; } /* fills the right half, so Scan stays in the middle */
 .tabbar__item.is-active { color: var(--ink); }
 .tabbar__item.is-active svg { stroke-width: 2.4; }
 .tabbar__icon { position: relative; display: inline-grid; }
