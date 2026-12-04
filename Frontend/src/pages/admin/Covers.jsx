@@ -193,7 +193,10 @@ export default function Covers() {
           <span className="cover-strip__n num">{i + 1}</span>
           <BookCover title={b.title} author={b.author} isbn={b.isbn} photo={b.coverPhotoUrl} size="xs" />
           <div className="cover-strip__body">
-            <div className="cover-strip__title">{b.title}</div>
+            <div className="cover-strip__head">
+              <span className="cover-strip__title" title={b.title}>{b.title}</span>
+              {b.author && <span className="cover-strip__author" title={b.author}>{b.author}</span>}
+            </div>
             <div className="cover-strip__meta">
               <span className="td-mono">{b.isbn}</span>
               <ShelfTag id={b.shelfId} size="sm" />
