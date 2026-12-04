@@ -4,8 +4,9 @@ import { cn } from '../../utils/format'
 /**
  * The book's selling price in AED (required). A highlighted box with a large input and the currency in front, so it is
  * never missed among the book details. Used on the staff details screen and the admin review page.
+ * `quick`: common prices shown as one-tap buttons under the input; `onPick(value)` gets the tapped one as text.
  */
-export function PriceBox({ id, value, onChange, error, hint, dirty, className }) {
+export function PriceBox({ id, value, onChange, error, hint, dirty, className, quick, onPick }) {
   const note = error || hint
   return (
     <div className={cn('pricebox', error && 'has-error', className)}>
@@ -32,6 +33,18 @@ export function PriceBox({ id, value, onChange, error, hint, dirty, className })
           aria-label="Selling price in AED"
         />
       </div>
+      {quick && (
+        <div className="pricebox__quick" role="group" aria-label="Quick prices in AED">
+          {quick.map((n) => {
+            const on = String(value ?? '').trim() !== '' && Number(value) === n
+            return (
+              <button key={n} type="button" className={cn('pricebox__chip', on && 'is-on')} aria-pressed={on} aria-label={`AED ${n}`} onClick={() => onPick(String(n))}>
+                {n}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {note && (
         <p id={`${id}-note`} className={error ? 'pricebox__error' : 'pricebox__hint'} role={error ? 'alert' : undefined}>
           {note}
