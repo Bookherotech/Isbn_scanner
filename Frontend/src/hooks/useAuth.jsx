@@ -5,14 +5,15 @@ import { fetchMe, loginWithPassword, logout, saveProfile, verifyOtp } from '../s
 import { clearAuth, readAuth, touchAuth, updateAuth, writeAuth } from '../services/authStorage'
 
 const AuthContext = createContext(null)
-const TITLES = { admin: 'Super Admin', staff: 'Inventory Staff' }
+const TITLES = { admin: 'Super Admin', subadmin: 'Admin', staff: 'Inventory Staff' }
 
 /** The backend user ({id, email, full_name, role, ...}) as the screens use it. The avatar colour follows the email, so it never changes. */
 function toSessionUser(apiUser) {
   return {
     id: apiUser.id,
     backendId: apiUser.id,
-    role: apiUser.role,
+    role: apiUser.role === 'subadmin' ? 'admin' : apiUser.role, // an Admin uses the admin panel like the Super Admin
+    superAdmin: apiUser.role === 'admin', // only the Super Admin manages staff and admins
     title: TITLES[apiUser.role] ?? 'Staff',
     hue: hueOf(apiUser.email),
     email: apiUser.email,

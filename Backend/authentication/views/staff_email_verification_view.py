@@ -3,7 +3,7 @@ from rest_framework.views import APIView
 
 from authentication.exceptions import OtpError
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.services import get_staff_or_404, mask_email, start_action_code
 from authentication.throttles import ActionCodeSendThrottle
 
@@ -14,13 +14,13 @@ class AlreadyVerified(OtpError):
 
 
 class StaffEmailVerificationView(APIView):
-    """Send (or send again) the "is this address real?" code to a staff member's current email (Admin only).
+    """Send (or send again) the "is this address real?" code to a staff member's current email (Super Admin only).
 
     POST /api/auth/staff/<id>/email-verification/
     Only for staff whose email is not verified yet. -> {challenge, email_hint, expires_in}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeSendThrottle]
 
     def post(self, request, pk):

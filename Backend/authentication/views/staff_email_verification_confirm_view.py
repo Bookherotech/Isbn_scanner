@@ -2,20 +2,20 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.serializers import OtpVerifySerializer, UserSerializer
 from authentication.services import get_staff_or_404, verify_action_code
 from authentication.throttles import ActionCodeCheckThrottle
 
 
 class StaffEmailVerificationConfirmView(APIView):
-    """The admin enters the code that arrived in the staff member's inbox (Admin only).
+    """The admin enters the code that arrived in the staff member's inbox (Super Admin only).
 
     POST /api/auth/staff/<id>/email-verification/confirm/ {challenge, otp}
     A correct code marks the address as verified. -> the user
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeCheckThrottle]
 
     def post(self, request, pk):

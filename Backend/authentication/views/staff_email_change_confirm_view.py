@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from authentication.exceptions import OtpError
 from authentication.models import ActionOTP, User
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.serializers import OtpVerifySerializer, UserSerializer
 from authentication.services import get_staff_or_404, mask_email, start_action_code, verify_action_code
 from authentication.throttles import ActionCodeCheckThrottle
@@ -14,7 +14,7 @@ EMAIL_TAKEN = 'A user with this email already exists.'
 
 
 class StaffEmailChangeConfirmView(APIView):
-    """Step 2 (Admin only): the admin enters the code from their inbox.
+    """Step 2 (Super Admin only): the admin enters the code from their inbox.
 
     POST /api/auth/staff/<id>/email-change/confirm/ {challenge, otp}
     A correct code changes the staff member's email and marks it "not verified". A second code is
@@ -22,7 +22,7 @@ class StaffEmailChangeConfirmView(APIView):
     -> {user, verification: {challenge, email_hint, expires_in} | null}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeCheckThrottle]
 
     def post(self, request, pk):

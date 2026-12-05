@@ -2,21 +2,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.serializers import EmailChangeStartSerializer
 from authentication.services import get_staff_or_404, mask_email, start_action_code
 from authentication.throttles import ActionCodeSendThrottle
 
 
 class StaffEmailChangeView(APIView):
-    """Step 1 of changing a staff member's email (Admin only).
+    """Step 1 of changing a staff member's email (Super Admin only).
 
     POST /api/auth/staff/<id>/email-change/ {new_email}
     The email is NOT changed yet. A 4-digit code is sent to the ADMIN's own inbox to approve it.
     -> {challenge, email_hint, new_email, expires_in}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeSendThrottle]
 
     def post(self, request, pk):

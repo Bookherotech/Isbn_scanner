@@ -5,6 +5,7 @@ from authentication.views import (
     AdminTransferCompleteView,
     AdminTransferResendView,
     AdminTransferStartView,
+    StaffAdminRoleView,
     StaffCreateView,
     StaffDetailView,
     StaffEmailChangeConfirmView,
@@ -16,6 +17,7 @@ from authentication.views import (
 
 urlpatterns = [
     path('staff/', StaffCreateView.as_view(), name='staff-create'),
+    path('staff/admin-role/', StaffAdminRoleView.as_view(), name='staff-admin-role'),  # make several staff Admin, or staff again
     path('staff/<int:pk>/', StaffDetailView.as_view(), name='staff-detail'),
     path('staff/<int:pk>/password/', StaffPasswordView.as_view(), name='staff-password'),
     path('staff/<int:pk>/email-change/', StaffEmailChangeView.as_view(), name='staff-email-change'),

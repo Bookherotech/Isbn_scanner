@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Crown, KeyRound, Pencil, Power, Trash2, UserPlus } from 'lucide-react'
+import { Crown, KeyRound, Pencil, Power, ShieldCheck, ShieldOff, Trash2, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useQuery } from '../../hooks/useStore'
 import { useToast } from '../../hooks/useToast'
-import { deleteStaff, fetchStaff, updateStaff } from '../../services/authApi'
+import { deleteStaff, fetchStaff, setAdminRole, updateStaff } from '../../services/authApi'
 import { DataTable } from '../../components/ui/Data'
 import { Avatar, PageHeader } from '../../components/ui/Misc'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/Feedback'
+import { Checkbox } from '../../components/ui/Form'
 import { Modal } from '../../components/ui/Overlay'
 import { cn, timeAgo } from '../../utils/format'
 import AddStaffForm from './AddStaffForm'
@@ -17,6 +18,8 @@ import EditStaffForm from './EditStaffForm'
 import AdminTransfer from './AdminTransfer'
 
 const displayName = (u) => u.full_name || u.email
+const isAdmin = (u) => u.role === 'subadmin'
+const names = (list) => (list.length === 1 ? displayName(list[0]) : `${list.length} people`)
 
 export default function Staff() {
   return (
@@ -24,7 +27,7 @@ export default function Staff() {
       <PageHeader
         eyebrow="Management"
         title="Staff"
-        description="People who scan and submit books from the Staff app. Deactivated staff can’t sign in."
+        description="People who scan and submit books from the Staff app, and the Admins who help run the admin panel. Tick people to make them Admin. Deactivated accounts can’t sign in."
       />
       <StaffList />
     </div>
@@ -42,6 +45,8 @@ function StaffList() {
   const [deleting, setDeleting] = useState(null) // ...being deleted
   const [passwordFor, setPasswordFor] = useState(null) // ...getting a new password
   const [busy, setBusy] = useState(false)
+  const [picked, setPicked] = useState(() => new Set()) // ticked rows (ids)
+  const [roleChange, setRoleChange] = useState(null) // { people, admin }: confirm making them Admin / staff
   const [more, setMore] = useState({ rows: [], next: undefined, loading: false })
   const { data, loading, error, reload, refreshing } = useQuery(() => fetchStaff(), [])
 
@@ -51,6 +56,37 @@ function StaffList() {
   const refresh = () => {
     setMore({ rows: [], next: undefined, loading: false })
     reload()
+  }
+
+  const toggle = (id) =>
+    setPicked((p) => {
+      const n = new Set(p)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const pickedRows = rows.filter((u) => picked.has(u.id))
+  const allPicked = rows.length > 0 && pickedRows.length === rows.length
+  const toAdmin = pickedRows.filter((u) => !isAdmin(u) && u.is_active)
+  const toStaff = pickedRows.filter(isAdmin)
+
+  const confirmRole = async () => {
+    const { people, admin } = roleChange
+    setBusy(true)
+    try {
+      const { changed } = await setAdminRole(people.map((u) => u.id), admin)
+      toast({
+        title: admin ? `${names(changed.length ? changed : people)} now Admin` : `${names(changed.length ? changed : people)} back to staff`,
+        description: admin ? 'They sign in to the admin panel with their email and a code sent to it. Signed in now? They need to sign in again.' : 'They can only use the Staff app now.',
+      })
+      setPicked(new Set())
+    } catch (e) {
+      toast({ title: e.status === 0 ? 'Cannot reach the server' : e.message || 'Could not change the role', tone: 'error' })
+    } finally {
+      setBusy(false)
+      setRoleChange(null)
+      refresh()
+    }
   }
 
   const loadMore = async () => {
@@ -104,13 +140,26 @@ function StaffList() {
   const columns = [
     {
       key: 'name',
-      header: 'Name',
+      header: (
+        <span className="staff-pick">
+          <Checkbox checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((u) => u.id)))} aria-label="Select everyone" disabled={!rows.length} />
+          Name
+        </span>
+      ),
       card: 'title',
       render: (u) => (
-        <span className="person person--lg">
+        <span className="person person--lg staff-pick">
+          <Checkbox checked={picked.has(u.id)} onChange={() => toggle(u.id)} aria-label={`Select ${displayName(u)}`} />
           <Avatar name={displayName(u)} hue={(u.id * 47) % 360} size={32} />
           <span>
-            <strong>{displayName(u)}</strong>
+            <strong>
+              {displayName(u)}
+              {isAdmin(u) && (
+                <span className="role-tag" title="Can use the admin panel, but not manage staff or admins">
+                  <ShieldCheck size={11} aria-hidden /> Admin
+                </span>
+              )}
+            </strong>
             <span className="muted" title={u.email}>{u.email}</span>
             {!u.email_verified && <span className="email-unverified">Email not verified</span>}
           </span>
@@ -144,6 +193,11 @@ function StaffList() {
         <span className="row-actions">
           <IconButton icon={Pencil} label={`Edit ${displayName(u)}`} size={15} onClick={() => setEditing(u)} />
           <IconButton icon={KeyRound} label={`Change password for ${displayName(u)}`} size={15} onClick={() => setPasswordFor(u)} />
+          {isAdmin(u) ? (
+            <IconButton icon={ShieldOff} label={`Remove admin: make ${displayName(u)} staff again`} size={15} onClick={() => setRoleChange({ people: [u], admin: false })} />
+          ) : (
+            u.is_active && <IconButton icon={ShieldCheck} label={`Make ${displayName(u)} an Admin`} size={15} onClick={() => setRoleChange({ people: [u], admin: true })} />
+          )}
           {u.is_active && <IconButton icon={Crown} label={`Make ${displayName(u)} the Super Admin`} size={15} onClick={() => setTransferTo(u)} />}
           <IconButton icon={Trash2} label={`Delete ${displayName(u)}`} size={15} onClick={() => setDeleting(u)} />
         </span>
@@ -154,6 +208,22 @@ function StaffList() {
   return (
     <>
       <div className="toolbar">
+        {pickedRows.length > 0 ? (
+          <div className="bulkbar" role="toolbar" aria-label="Selected people">
+            <strong>{pickedRows.length} selected</strong>
+            <Button size="sm" variant="dark" icon={ShieldCheck} disabled={!toAdmin.length} onClick={() => setRoleChange({ people: toAdmin, admin: true })} title={toAdmin.length ? undefined : 'Pick active staff who are not Admin yet'}>
+              Make admin{toAdmin.length ? ` (${toAdmin.length})` : ''}
+            </Button>
+            <Button size="sm" icon={ShieldOff} disabled={!toStaff.length} onClick={() => setRoleChange({ people: toStaff, admin: false })} title={toStaff.length ? undefined : 'Pick Admins to make them staff again'}>
+              Remove admin{toStaff.length ? ` (${toStaff.length})` : ''}
+            </Button>
+            <Button size="sm" variant="ghost" icon={X} onClick={() => setPicked(new Set())}>
+              Clear
+            </Button>
+          </div>
+        ) : (
+          <span className="toolbar__note">Tick people to make them Admin.</span>
+        )}
         <span style={{ flex: 1 }} />
         <Button variant="primary" icon={UserPlus} onClick={() => setAdding(true)}>
           Add staff
@@ -271,6 +341,36 @@ function StaffList() {
           </>
         }
       />
+
+      <Modal
+        open={!!roleChange}
+        onClose={() => !busy && setRoleChange(null)}
+        size="sm"
+        title={roleChange ? (roleChange.admin ? `Make ${names(roleChange.people)} Admin?` : `Remove admin from ${names(roleChange.people)}?`) : ''}
+        description={
+          roleChange?.admin
+            ? 'Admins use the admin panel like you: approve books, shelves, genres and more. They can’t add or remove staff, make admins, or become Super Admin without your handover. They sign in with a code sent to their email.'
+            : 'They go back to a staff account and can only use the Staff app.'
+        }
+        footer={
+          <>
+            <Button onClick={() => setRoleChange(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant={roleChange?.admin ? 'dark' : 'danger'} icon={roleChange?.admin ? ShieldCheck : ShieldOff} loading={busy} onClick={confirmRole}>
+              {roleChange?.admin ? 'Make admin' : 'Remove admin'}
+            </Button>
+          </>
+        }
+      >
+        {roleChange && roleChange.people.length > 1 && (
+          <ul className="role-list">
+            {roleChange.people.map((u) => (
+              <li key={u.id}>{displayName(u)}</li>
+            ))}
+          </ul>
+        )}
+      </Modal>
 
       <Modal
         open={!!deleting}
