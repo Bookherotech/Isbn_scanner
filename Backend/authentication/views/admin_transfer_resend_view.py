@@ -2,18 +2,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.services import check_can_receive, get_staff_or_404, mask_email, require_approval, start_action_code
 from authentication.throttles import ActionCodeSendThrottle
 
 
 class AdminTransferResendView(APIView):
-    """Send the STAFF member's code again (Admin only), after the Super Admin has approved.
+    """Send the STAFF member's code again (Super Admin only), after the Super Admin has approved.
 
     POST /api/auth/staff/<id>/admin-transfer/resend/ -> {challenge, email_hint, expires_in}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeSendThrottle]
 
     def post(self, request, pk):

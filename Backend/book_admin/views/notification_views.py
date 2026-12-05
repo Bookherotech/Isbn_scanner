@@ -25,7 +25,7 @@ DAYS_SHOWN = 2  # today and yesterday, in the store's timezone; older rows stay 
 def visible_to(user):
     """Recent notifications this person may see: for everyone, for their role, or addressed to them."""
     since = start_of_day(store_today() - timedelta(days=DAYS_SHOWN - 1))
-    return Notification.objects.filter(Q(audience='all') | Q(audience=user.role) | Q(recipient=user), created_at__gte=since)
+    return Notification.objects.filter(Q(audience='all') | Q(audience=user.audience_role) | Q(recipient=user), created_at__gte=since)
 
 
 def with_read_flag(queryset, user):

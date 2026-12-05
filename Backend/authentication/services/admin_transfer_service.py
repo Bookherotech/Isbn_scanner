@@ -9,7 +9,7 @@ from authentication.models import ActionOTP, User
 
 
 def check_can_receive(staff):
-    """Only an active staff account can be made Super Admin."""
+    """Only an active staff or Admin account can be made Super Admin."""
     if not staff.is_active:
         raise TransferNotAllowed()
 
@@ -34,7 +34,7 @@ def transfer_super_admin(admin, staff):
         old_admin, new_admin = users.get(admin.pk), users.get(staff.pk)
         if old_admin is None or old_admin.role != Role.ADMIN:
             raise TransferNotApproved()
-        if new_admin is None or new_admin.role != Role.STAFF:
+        if new_admin is None or new_admin.role not in (Role.STAFF, Role.SUB_ADMIN):  # staff or an Admin
             raise TransferNotAllowed()
         check_can_receive(new_admin)
 

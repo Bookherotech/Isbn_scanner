@@ -65,7 +65,7 @@ export function logout(refresh) {
  * Pass the `next` link from the previous page to get the following page.
  */
 export function fetchStaff(next) {
-  if (!next) return request('/api/auth/users/?role=staff&page_size=100')
+  if (!next) return request('/api/auth/users/?role=staff,subadmin&page_size=100') // staff and Admins (not the Super Admin)
   const link = new URL(next)
   return request(link.pathname + link.search)
 }
@@ -155,6 +155,11 @@ export function confirmEmailVerification(id, { challenge, otp }) {
  *     resendAdminTransferCode -> sends their code again (after approval)
  *  3. completeAdminTransfer   -> their code completes it: { new_admin, you } (you are now staff)
  */
+/** POST /api/auth/staff/admin-role/ {ids, admin} -> { changed: [user] } (Super Admin only): make several staff Admins, or Admins staff again. */
+export function setAdminRole(ids, admin) {
+  return request('/api/auth/staff/admin-role/', { method: 'POST', body: { ids, admin } })
+}
+
 export function startAdminTransfer(id) {
   return request(`/api/auth/staff/${id}/admin-transfer/`, { method: 'POST', body: {} })
 }

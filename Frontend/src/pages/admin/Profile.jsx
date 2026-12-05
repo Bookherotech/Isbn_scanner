@@ -7,21 +7,21 @@ import { Button } from '../../components/ui/Button'
 import ProfileDetails from '../staff/ProfileDetails'
 import OwnPasswordForm from './OwnPasswordForm'
 
-/** The Super Admin's own profile: who they are, their details (name + phone editable), and sign out. */
+/** The Super Admin's or an Admin's own profile: who they are, their details (name + phone editable), and sign out. */
 export default function AdminProfile() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
 
   return (
     <div>
-      <PageHeader title="Profile" description="Your Super Admin account." />
+      <PageHeader title="Profile" description={`Your ${user.title} account.`} />
       <div className="admin-profile">
         <Panel className="admin-profile__summary">
           <div className="admin-profile__who">
             <Avatar name={user.name} hue={user.hue} size={72} />
             <strong>{user.name}</strong>
             <span>{user.email}</span>
-            <span className="state-pill is-on">Super Admin</span>
+            <span className="state-pill is-on">{user.title}</span>
           </div>
           <dl className="admin-profile__facts">
             <div>

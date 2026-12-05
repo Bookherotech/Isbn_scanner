@@ -39,7 +39,7 @@ const NAV = [
       { to: '/admin/shelves', label: 'Shelves', icon: Warehouse },
       { to: '/admin/genres', label: 'Genres', icon: Tags },
       { to: '/admin/blocked-books', label: 'Blocked books', icon: Ban },
-      { to: '/admin/staff', label: 'Staff', icon: Users },
+      { to: '/admin/staff', label: 'Staff', icon: Users, superOnly: true },
     ],
   },
   {
@@ -75,6 +75,9 @@ const TITLES = [
 ]
 
 // Colour of a nav item's count badge (sidebar + phone menu).
+/** The nav for this user: the Staff page only for the Super Admin (Admins cannot manage staff). */
+const navFor = (user) => NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.superOnly || user?.superAdmin) })).filter((g) => g.items.length)
+
 const countTone = (key) => ({ ready: 'hero', oos: 'warn', unread: 'signal', flagged: 'flag', covers: 'hero' })[key] ?? 'neutral'
 
 function Sidebar({ onNavigate }) {
@@ -89,7 +92,7 @@ function Sidebar({ onNavigate }) {
         <Logo tone="light" sub="Inventory" />
       </div>
       <nav className="sidebar__nav" aria-label="Admin">
-        {NAV.map((g) => (
+        {navFor(user).map((g) => (
           <div className="navgroup" key={g.group}>
             <span className="navgroup__label">{g.group}</span>
             <ul>
@@ -169,7 +172,7 @@ function MoreSheet({ open, onClose }) {
     navigate(to)
   }
   // Everything not already in the bottom tab bar. The profile has its own card at the top.
-  const groups = NAV.filter((g) => g.group !== 'Overview' && g.group !== 'Account')
+  const groups = navFor(user).filter((g) => g.group !== 'Overview' && g.group !== 'Account')
     .map((g) => ({ ...g, items: g.items.filter((i) => !TAB_PATHS.includes(i.to)) }))
     .filter((g) => g.items.length)
   return (

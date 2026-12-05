@@ -2,7 +2,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainSerializer
 
-from authentication.constants import Role
+from authentication.constants import ADMIN_ROLES
 from authentication.exceptions import AccountInactive
 from authentication.models import User
 from authentication.services import issue_tokens, mask_email, start_challenge
@@ -11,7 +11,7 @@ from authentication.services import issue_tokens, mask_email, start_challenge
 class LoginSerializer(TokenObtainSerializer):
     """Email + password in.
 
-    Staff get {access, refresh, user} straight away. A Super Admin (role=admin) gets no tokens yet:
+    Staff get {access, refresh, user} straight away. A Super Admin or Admin gets no tokens yet:
     a 4-digit code is emailed to them and they finish at /login/verify-otp/ with the `challenge`.
     A deactivated account with the right password gets 403 {code: 'account_inactive'}.
     `remember` ("Remember me") keeps the sign-in for 30 days instead of 12 hours.
@@ -26,7 +26,7 @@ class LoginSerializer(TokenObtainSerializer):
             self._raise_if_deactivated(attrs)
             raise
         user = self.user
-        if user.role != Role.ADMIN:
+        if user.role not in ADMIN_ROLES:
             return issue_tokens(user, remember=attrs['remember'])
 
         challenge = start_challenge(user)

@@ -6,10 +6,11 @@ from .otp import (
     OTP_RESEND_COOLDOWN_SECONDS,
     OTP_TTL_SECONDS,
 )
-from .roles import Role
+from .roles import ADMIN_ROLES, Role
 from .session import REMEMBER_ME_SESSION_LIFETIME, SHORT_SESSION_LIFETIME
 
 __all__ = [
+    'ADMIN_ROLES',
     'ADMIN_TRANSFER_APPROVAL_SECONDS',
     'OTP_LENGTH',
     'OTP_MAX_ATTEMPTS',

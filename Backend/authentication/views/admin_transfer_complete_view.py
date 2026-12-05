@@ -2,21 +2,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.serializers import OtpVerifySerializer, UserSerializer
 from authentication.services import get_staff_or_404, require_approval, transfer_super_admin, verify_action_code
 from authentication.throttles import ActionCodeCheckThrottle
 
 
 class AdminTransferCompleteView(APIView):
-    """Step 3 (Admin only): the code from the STAFF member's inbox completes the transfer.
+    """Step 3 (Super Admin only): the code from the STAFF member's inbox completes the transfer.
 
     POST /api/auth/staff/<id>/admin-transfer/complete/ {challenge, otp}
     The staff member becomes the Super Admin and the current Super Admin becomes staff.
     -> {new_admin, you}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeCheckThrottle]
 
     def post(self, request, pk):

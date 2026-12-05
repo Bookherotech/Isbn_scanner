@@ -2,20 +2,20 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authentication.models import ActionOTP
-from authentication.permissions import IsAdminRole
+from authentication.permissions import IsSuperAdmin
 from authentication.services import check_can_receive, get_staff_or_404, mask_email, start_action_code
 from authentication.throttles import ActionCodeSendThrottle
 
 
 class AdminTransferStartView(APIView):
-    """Step 1 of making a staff member the Super Admin (Admin only).
+    """Step 1 of making a staff member the Super Admin (Super Admin only).
 
     POST /api/auth/staff/<id>/admin-transfer/
     Nothing changes yet. A 4-digit code is sent to the CURRENT Super Admin's own inbox.
     -> {challenge, email_hint, expires_in}
     """
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsSuperAdmin]
     throttle_classes = [ActionCodeSendThrottle]
 
     def post(self, request, pk):
