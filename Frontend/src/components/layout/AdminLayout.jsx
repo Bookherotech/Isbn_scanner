@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity, Ban, BarChart3, Bell, BookCopy, CheckCircle2, ChevronDown, ChevronRight, Clock3, Hourglass, LayoutDashboard, LogOut, Menu as MenuIcon,
-  Ellipsis, Flag, Images, Search, UserRound, Users, Warehouse, X, XCircle,
+  Ellipsis, Flag, Images, Search, Tags, UserRound, Users, Warehouse, X, XCircle,
 } from 'lucide-react'
 import { Logo } from './Logo'
 import { CommandSearch } from './CommandSearch'
@@ -37,6 +37,7 @@ const NAV = [
     group: 'Management',
     items: [
       { to: '/admin/shelves', label: 'Shelves', icon: Warehouse },
+      { to: '/admin/genres', label: 'Genres', icon: Tags },
       { to: '/admin/blocked-books', label: 'Blocked books', icon: Ban },
       { to: '/admin/staff', label: 'Staff', icon: Users },
     ],
@@ -63,6 +64,7 @@ const TITLES = [
   ['/admin/flags', 'Content flags'],
   ['/admin/covers', 'Covers'],
   ['/admin/shelves', 'Shelves'],
+  ['/admin/genres', 'Genres & categories'],
   ['/admin/blocked-books', 'Blocked books'],
   ['/admin/staff', 'Staff'],
   ['/admin/notifications', 'Notifications'],

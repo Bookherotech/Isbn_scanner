@@ -1,3 +1,4 @@
+from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -5,6 +6,7 @@ from authentication.permissions import IsAdminRole
 from book_admin.models import ActivityLog, AppSettings
 from book_admin.serializers import SettingsSerializer
 from book_admin.services.activity_service import log_activity
+from book_admin.services.genre_service import add_genre, delete_genre, genre_page, rename_genre
 from integrations.shopify.genres import store_genres
 
 
@@ -37,3 +39,35 @@ class GenreListView(APIView):
 
     def get(self, request):
         return Response(store_genres())
+
+
+class GenreManageView(APIView):
+    """GET  /api/admin/genres/manage/                -> the Genres page: the store's genres and categories (read only) and the added ones
+    POST /api/admin/genres/manage/ {name, parent?}  add a genre (no parent) or a category under the genre with that key (201)
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        return Response(genre_page())
+
+    def post(self, request):
+        add_genre(request.data.get('name'), request.data.get('parent'), request.user)
+        return Response(genre_page(), status=status.HTTP_201_CREATED)
+
+
+class GenreManageDetailView(APIView):
+    """PATCH  /api/admin/genres/manage/<id>/ {name}  rename an added genre or category
+    DELETE /api/admin/genres/manage/<id>/         delete it (204)
+    Only while no book uses it (409 {code: 'invalid_state'} otherwise). The store's own genres have no id: they cannot be changed.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def patch(self, request, pk):
+        rename_genre(pk, request.data.get('name'), request.user)
+        return Response(genre_page())
+
+    def delete(self, request, pk):
+        delete_genre(pk, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
