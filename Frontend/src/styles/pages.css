@@ -1238,3 +1238,27 @@ button.state-pill:focus-visible { outline: 2px solid var(--ink); outline-offset:
   .cover-strip__meta { font-size: 12.5px; }
   .cover-strip__actions .row-actions { flex-direction: row; align-items: center; }
 }
+
+/* Genres & categories (admin): one card per genre; the store's own ones are locked, added ones can be edited */
+.genre-legend { display: inline-flex; gap: 6px; align-items: center; }
+.genre-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.genre-grid.is-refreshing { opacity: 0.7; }
+.genre-card { display: grid; gap: 12px; }
+.genre-card.is-added { border-color: var(--hero-line); }
+.genre-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.genre-card__title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.genre-card__title h2 { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.genre-card__actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.genre-card__empty { font-size: 12.5px; color: var(--muted); }
+.genre-tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.genre-tag.is-store { background: var(--sunken); color: var(--muted); }
+.genre-tag.is-added { background: var(--hero-subtle); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hero-line); }
+.genre-tag.is-new { box-shadow: none; border: 1px dashed var(--hero-line); }
+.genre-chip--store { cursor: default; color: var(--ink-2); }
+.genre-chip--store:hover { background: var(--surface); border-color: var(--line-strong); }
+.genre-chip--added { background: var(--hero-subtle); border-color: var(--hero-line); color: var(--ink); font-weight: 600; }
+.genre-chip--added svg { color: var(--muted); }
+.genre-chip--added.is-new { border-style: dashed; }
+@media (max-width: 640px) {
+  .genre-grid { grid-template-columns: 1fr; }
+}

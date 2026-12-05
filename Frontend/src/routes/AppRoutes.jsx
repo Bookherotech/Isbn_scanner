@@ -15,6 +15,7 @@ const Rejected = lazy(() => import('../pages/admin/Rejected'))
 const LiveInventory = lazy(() => import('../pages/admin/LiveInventory'))
 const BookDetail = lazy(() => import('../pages/admin/BookDetail'))
 const Shelves = lazy(() => import('../pages/admin/Shelves'))
+const Genres = lazy(() => import('../pages/admin/Genres'))
 const BlockedBooks = lazy(() => import('../pages/admin/BlockedBooks'))
 const Flags = lazy(() => import('../pages/admin/Flags'))
 const Covers = lazy(() => import('../pages/admin/Covers'))
@@ -77,6 +78,7 @@ export function AppRoutes() {
         <Route path="flags" element={<Flags />} />
         <Route path="covers" element={<Covers />} />
         <Route path="shelves" element={<Shelves />} />
+        <Route path="genres" element={<Genres />} />
         <Route path="blocked-books" element={<BlockedBooks />} />
         <Route path="staff" element={<StaffAdmin />} />
         <Route path="notifications" element={<AdminNotifications />} />

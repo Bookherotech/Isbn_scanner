@@ -9,11 +9,11 @@ from .inventory_views import (
 )
 from .notification_views import MarkAllReadView, MarkReadView, NotificationListView, UnreadCountView
 from .report_views import ReportView
-from .settings_views import GenreListView, SettingsView
+from .settings_views import GenreListView, GenreManageDetailView, GenreManageView, SettingsView
 from .shelf_views import ShelfDetailView, ShelfListView
 
 __all__ = [
-    'ActivityListView', 'BlockedBookDetailView', 'BlockedBookListView', 'BlockedBookLookupView', 'BookCoverView', 'CoverListView', 'CoverReleaseView', 'AuthorListView', 'BookApproveAllView', 'BookApproveView', 'BookFlagReviewView', 'FlagCategoryDetailView', 'FlagCategoryListView', 'FlaggedBookListView', 'FlaggedRejectAllView', 'GenreListView', 'IsbnRefreshView', 'BookDetailView', 'BookListView', 'BookRejectAllView', 'BookRejectView', 'DashboardView', 'FilterOptionsView',
+    'ActivityListView', 'BlockedBookDetailView', 'BlockedBookListView', 'BlockedBookLookupView', 'BookCoverView', 'CoverListView', 'CoverReleaseView', 'AuthorListView', 'BookApproveAllView', 'BookApproveView', 'BookFlagReviewView', 'FlagCategoryDetailView', 'FlagCategoryListView', 'FlaggedBookListView', 'FlaggedRejectAllView', 'GenreListView', 'GenreManageDetailView', 'GenreManageView', 'IsbnRefreshView', 'BookDetailView', 'BookListView', 'BookRejectAllView', 'BookRejectView', 'DashboardView', 'FilterOptionsView',
     'MarkAllReadView', 'MarkReadView', 'NavCountsView', 'NotificationListView', 'OutOfStockView', 'RejectionReasonListView', 'ReportView', 'SearchView', 'SettingsView',
     'ShelfDetailView', 'ShelfListView', 'UnreadCountView', 'WaitingApproveView', 'WaitingListView',
 ]
