@@ -1,16 +1,16 @@
-import { ArrowRight, BookOpen, Equal, Keyboard, Library } from 'lucide-react'
+import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library } from 'lucide-react'
 import { cn, SOURCE_LABEL } from '../../utils/format'
 import { normalizeAuthor, normalizeTitle } from '../../services/normalize'
 import { ShelfTag, StatusChip } from '../ui/Status'
 
-const SOURCE_ICON = { google: BookOpen, openlibrary: Library, manual: Keyboard }
+const SOURCE_ICON = { isbndb: Database, google: BookOpen, openlibrary: Library, manual: Keyboard }
 
 export function SourceBadge({ source, fallback, className }) {
   const Icon = SOURCE_ICON[source] || Keyboard
   return (
     <span className={cn('source', `source--${source}`, className)}>
       <Icon size={13} aria-hidden />
-      {source === 'manual' ? 'Manual entry' : `via ${SOURCE_LABEL[source]}`}
+      {source === 'manual' ? 'Manual entry' : `via ${SOURCE_LABEL[source] || source}`}
       {fallback && <span className="source__note">· Google Books unavailable</span>}
     </span>
   )

@@ -287,6 +287,35 @@ export async function setShelfStatus(id, status) {
 }
 
 // --------------------------------------------------------------------------
+// Genres page: the store's genres and categories (read only) and the ones admins added
+// --------------------------------------------------------------------------
+const mapGenreItem = (g) => ({ id: g.id, name: g.name, added: Boolean(g.added), inStore: Boolean(g.in_store), books: g.books ?? null })
+const mapGenrePage = (r) => ({
+  genres: r.genres.map((g) => ({ ...mapGenreItem(g), key: g.key, subs: g.subs.map(mapGenreItem) })),
+  languages: r.languages.map(mapGenreItem),
+  source: r.source,
+})
+
+export async function getGenrePage() {
+  return mapGenrePage(await call('/api/admin/genres/manage/'))
+}
+
+/** Adds a genre (no `parent`), a category under the genre with that key, or (`language`) a language. */
+export async function addGenre({ name, parent = '', language = false }) {
+  return mapGenrePage(await change('/api/admin/genres/manage/', { method: 'POST', body: { name, parent, language } }))
+}
+
+/** Renames an added genre, category or language; refused while a book uses it (code 'invalid_state'). */
+export async function renameGenre(id, name) {
+  return mapGenrePage(await change(`/api/admin/genres/manage/${id}/`, { method: 'PATCH', body: { name } }))
+}
+
+/** Deletes an added genre, category or language; refused while a book uses it (code 'invalid_state'). */
+export async function deleteGenre(id) {
+  await change(`/api/admin/genres/manage/${id}/`, { method: 'DELETE' })
+}
+
+// --------------------------------------------------------------------------
 // Reports
 // --------------------------------------------------------------------------
 export async function getReports({ days = 14, shelf = '', staff = '', status = '' } = {}) {

@@ -1,8 +1,10 @@
-"""ISBN -> book details from the providers in settings.METADATA_PROVIDERS (in order); results are cached."""
+"""ISBN -> book details from the providers (ISBNdb when its key is set, then settings.METADATA_PROVIDERS in order), all
+asked at the same time; results are cached."""
 
 import logging
 import threading
 import time
+import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as wait_for
 
@@ -10,7 +12,7 @@ from django.conf import settings
 from django.core.cache import caches
 from django.core.exceptions import ImproperlyConfigured
 
-from integrations.metadata import google_books, open_library
+from integrations.metadata import google_books, isbndb, open_library
 from integrations.metadata.exceptions import MetadataNotFound, MetadataUnavailable, ProviderError
 from integrations.metadata.parsing import guess_format, same_author, same_title
 
@@ -19,29 +21,46 @@ logger = logging.getLogger(__name__)
 # Saved lookups (the `metadata` cache). A scan is answered from the saved copy; one older than STALE_SECONDS is also
 # looked up again in the background, so the next scan has the provider's newer data. A copy without Google's data
 # (Google failed or was slow) or without any category is kept only a day, so it is looked up again soon.
-CACHE_VERSION = 2  # raise when the lookup logic changes: older saved copies are then ignored
+CACHE_VERSION = 3  # raise when the lookup logic changes: older saved copies are then ignored
 COMPLETE_SECONDS = 30 * 24 * 60 * 60
 INCOMPLETE_SECONDS = 24 * 60 * 60
 STALE_SECONDS = 7 * 24 * 60 * 60
 REFRESH_LOCK_SECONDS = 5 * 60
 FIELDS = ('title', 'author', 'publisher', 'year', 'pages')
 FILLABLE = ('author', 'publisher', 'year', 'pages')
-# Filled from Google's record for the same ISBN when the answering provider (Open Library) has no value for them.
-FROM_GOOGLE_ISBN = ('author', 'publisher', 'year', 'pages', 'subjects', 'cover_url', 'language')
+# Filled from the other providers' records for the same ISBN (in priority order) when the answering one has no value.
+FROM_SAME_ISBN = ('author', 'publisher', 'year', 'pages', 'subjects', 'cover_url', 'language', 'format', 'dimensions', 'description')
+# A record with all of these needs nothing from the others: the lookup then only takes what is already back, never waits.
+COMPLETE = (*FIELDS, 'subjects', 'cover_url', 'format', 'dimensions')
 # Filled from a Google title search (another edition) when still empty. Its categories are not marked for staff to
 # verify: they only feed the genre guess, which staff confirm anyway.
 TITLE_FILLABLE = (*FILLABLE, 'subjects')
 
 GOOGLE = 'google'
 OPEN_LIBRARY = 'openlibrary'
-PROVIDER_NAMES = {GOOGLE: 'Google Books', OPEN_LIBRARY: 'Open Library'}
+ISBNDB = 'isbndb'
+PROVIDER_NAMES = {ISBNDB: 'ISBNdb', GOOGLE: 'Google Books', OPEN_LIBRARY: 'Open Library'}
+
+
+def active_providers():
+    """The providers in priority order: METADATA_PROVIDERS, with ISBNdb first whenever ISBNDB_API_KEY is set (where it is
+    listed, if it is). Without the key ISBNdb is left out."""
+    listed = list(settings.METADATA_PROVIDERS)
+    if not settings.ISBNDB_API_KEY:
+        return [p for p in listed if p != ISBNDB]
+    return listed if ISBNDB in listed else [ISBNDB, *listed]
 
 
 # A scan asks every provider (and Open Library's edition record) at the same time instead of one after another.
 POOL = ThreadPoolExecutor(max_workers=16, thread_name_prefix='metadata')
 SLOW_GRACE_SECONDS = 0.3  # the preferred provider still busy this long after another one found the book: use that one (Open Library often takes 3-20 s)
-EXTRA_WAIT_SECONDS = 1.5  # how much longer the extras (format, size, Google's categories) may hold up the answer
-FILL_WAIT_SECONDS = 2.0  # then the Google title fill-in and Google's full record (both already running) may take this much longer
+ISBNDB_GRACE_SECONDS = 2.0  # ISBNdb comes first: it is waited for longer (it usually answers within a second)
+EXTRA_WAIT_SECONDS = 1.0  # how much longer the extras (format, size, Google's categories) may hold up the answer
+FILL_WAIT_SECONDS = 0.5  # then the Google title fill-in and Google's full record (both already running) may take this much longer
+# Providers still busy after that are not dropped: the answer goes out and they are waited for this much longer in the
+# background; what they send fills the fields still empty (staff's page picks it up, see _finish_in_background).
+LATE_WAIT_SECONDS = 15.0
+LATE_FIELDS = FROM_SAME_ISBN
 
 
 def _fetch(provider, isbn13, timeout):
@@ -49,6 +68,8 @@ def _fetch(provider, isbn13, timeout):
     if provider not in PROVIDER_NAMES:
         raise ImproperlyConfigured(f'Unknown METADATA_PROVIDERS entry "{provider}". Use: {", ".join(PROVIDER_NAMES)}.')
     try:
+        if provider == ISBNDB:
+            return isbndb.fetch(isbn13, api_key=settings.ISBNDB_API_KEY, base_url=settings.ISBNDB_API_URL, timeout=timeout)
         if provider == GOOGLE:
             return google_books.fetch(isbn13, api_key=settings.GOOGLE_BOOKS_API_KEY, timeout=timeout)
         return open_library.fetch(isbn13, timeout=timeout, with_physical=False)  # the edition record is asked separately
@@ -77,9 +98,10 @@ def _result(job, deadline, default=None):
 
 
 def _first_answer(jobs, providers):
-    """(record, failed providers) in the order of METADATA_PROVIDERS: the first provider that has the book wins. But
-    when it is still busy SLOW_GRACE_SECONDS after a later provider already found the book, the later one is used
-    (a slow Open Library no longer holds up a scan Google could answer). (None, failed) when nobody has it."""
+    """(record, failed providers) in the order of `providers`: the first provider that has the book wins. But when it
+    is still busy SLOW_GRACE_SECONDS (ISBNdb: ISBNDB_GRACE_SECONDS) after a later provider already found the book, the
+    later one is used (a slow Open Library no longer holds up a scan Google could answer). (None, failed) when nobody
+    has it."""
     found_at = None
     while True:
         failed, busy = [], None
@@ -97,7 +119,7 @@ def _first_answer(jobs, providers):
         later = next((r for r in (_outcome(jobs[p])[0] for p in providers[busy + 1:] if jobs[p].done()) if r), None)
         if later:
             found_at = found_at or time.monotonic()
-            if time.monotonic() - found_at >= SLOW_GRACE_SECONDS:
+            if time.monotonic() - found_at >= (ISBNDB_GRACE_SECONDS if providers[busy] == ISBNDB else SLOW_GRACE_SECONDS):
                 logger.info('%s was slow for %s: used %s', PROVIDER_NAMES[providers[busy]], later['isbn'], PROVIDER_NAMES[later['source']])
                 return later, failed
         wait_for([j for j in jobs.values() if not j.done()], timeout=0.1 if found_at else None, return_when=FIRST_COMPLETED)
@@ -129,29 +151,37 @@ def _add_subjects(record, subjects):
     record['subjects'] = [*have, *(s for s in subjects or [] if s.lower() not in seen)]
 
 
-def _fill_from_google_isbn(record, google_job, deadline):
-    """Fill every field the answering provider left empty from Google's record for the same ISBN (asked at the same
-    time as the other provider). -> Google's volume id ('' when Google was not asked or has no record), so the size
-    lookup can skip its own search.
+def _complete(record):
+    return not any(_empty(record.get(k)) for k in COMPLETE)
 
+
+def _fill_same_isbn(record, jobs, providers, deadline):
+    """Fill every field the answering provider left empty from the other providers' records for the same ISBN (asked
+    at the same time), in priority order: ISBNdb, then METADATA_PROVIDERS. Their covers are kept as more_covers (the
+    saved copy is the biggest of all, see inventory.services.cover_cache).
+
+    A complete record only takes what is already back. Otherwise each is waited for until `deadline`; Google always is
+    when Open Library answered: its categories are added to the subjects, so every category of the book is there for
+    the genre guess (Open Library often has "Fiction" only, Google "Fiction / Thrillers").
     Same ISBN = same edition, so these are not marked for staff to verify. A failure just leaves them empty.
     """
-    if record['source'] == GOOGLE or google_job is None:
-        return record.pop('volume_id', '')
-    empty = [k for k in FROM_GOOGLE_ISBN if _empty(record.get(k))]
-    # Also when nothing is empty: Google's categories are added to the subjects, so every category of the book is
-    # there for the genre guess (Open Library often has "Fiction" only, Google "Fiction / Thrillers").
-    found = _result(google_job, deadline)
-    if not found:
-        return ''
-    if found.get('cover_url') and found['cover_url'] != record.get('cover_url'):
-        record['more_covers'] = [found['cover_url']]  # Google's cover too: the saved copy is the biggest of all (inventory.services.cover_cache)
-    for field in empty:
-        if not _empty(found.get(field)):
-            record[field] = found[field]
-    if 'subjects' not in empty:
-        _add_subjects(record, found.get('subjects'))
-    return found.get('volume_id', '')
+    for provider in providers:
+        if provider == record['source'] or provider not in jobs:
+            continue
+        wait = not _complete(record) or (provider == GOOGLE and record['source'] == OPEN_LIBRARY)
+        found = _result(jobs[provider], deadline if wait else 0)
+        if not found:
+            continue
+        if found.get('cover_url') and found['cover_url'] != record.get('cover_url') and found['cover_url'] not in record.get('more_covers', []):
+            record['more_covers'] = [*record.get('more_covers', []), found['cover_url']]
+        empty = [k for k in FROM_SAME_ISBN if _empty(record.get(k))]
+        for field in empty:
+            if not _empty(found.get(field)):
+                record[field] = found[field]
+                if field == 'description':
+                    record['description_source'] = provider
+        if provider == GOOGLE and 'subjects' not in empty:
+            _add_subjects(record, found.get('subjects'))
 
 
 def _start_title_fill(record, google_job):
@@ -259,6 +289,12 @@ def cached_metadata(isbn13):
     return entry['record'] if entry else None
 
 
+def still_looking(record):
+    """True while slow providers are still being waited for in the background (see _finish_in_background): fields
+    may still be filled; the staff page asks again."""
+    return bool(record) and (record.get('pending_until') or 0) > time.time()
+
+
 def _save(isbn13, record, complete):
     _store().set(_cache_key(isbn13), {'record': record, 'fetched_at': time.time()}, COMPLETE_SECONDS if complete else INCOMPLETE_SECONDS)
 
@@ -290,14 +326,15 @@ def lookup_isbn(isbn13, refresh=False):
     button); the saved description is dropped too, so it is looked for again.
 
     Returns {isbn, title, author, publisher, year, pages, subjects, cover_url, language (the provider's code), format,
-    dimensions, source, fallback, missing, filled}. Fields the first provider (Open Library) has no value for are
-    filled from Google's record for the same ISBN, then from a Google title search. The providers, Open Library's
-    edition record and Google's full volume record (as soon as Google's ISBN answer is back) are asked at the same
-    time (see _first_answer for when a slow one is passed over); the title search starts right after the first
-    answer. Categories: Open Library's subjects + Google's (search and full record), else another edition's. The
+    dimensions, description, description_source, source, fallback, missing, filled}. The first provider in priority
+    order that has the book answers (ISBNdb when its key is set, then Open Library, then Google). Fields it has no value
+    for are filled from the other providers' records for the same ISBN, then from a Google title search. The providers,
+    Open Library's edition record and Google's full volume record (as soon as Google's ISBN answer is back) are asked at
+    the same time (see _first_answer for when a slow one is passed over); the title search starts right after the first
+    answer. A complete ISBNdb record is used as it is (only what the others already sent is added). Categories: Open Library's subjects + Google's (search and full record), else another edition's. The
     genre is added per request: see integrations.shopify.genres.store_guess.
     `filled` lists fields that came from a Google Books title match, which staff should verify.
-    `fallback` is True when Google Books failed and another provider answered instead
+    `fallback` is True when Google Books failed and Open Library answered instead
     (the screens then say "Google Books unavailable").
     Raises MetadataNotFound (no record anywhere) or MetadataUnavailable (a provider failed; retry later).
     """
@@ -317,7 +354,7 @@ def lookup_isbn(isbn13, refresh=False):
 def _look_up_and_save(isbn13):
     """Ask the providers (see lookup_isbn) and save the result."""
     timeout = settings.METADATA_TIMEOUT_SECONDS
-    providers = list(settings.METADATA_PROVIDERS)
+    providers = active_providers()
     jobs = {provider: POOL.submit(_fetch, provider, isbn13, timeout) for provider in providers}
     edition = POOL.submit(open_library.physical, isbn13, timeout) if OPEN_LIBRARY in providers else None
     extras_job = POOL.submit(_google_extras, jobs[GOOGLE], timeout) if GOOGLE in providers else None
@@ -331,19 +368,69 @@ def _look_up_and_save(isbn13):
         raise MetadataNotFound
 
     record = dict(record)
-    record['fallback'] = GOOGLE in failed and record['source'] != GOOGLE
+    record['fallback'] = GOOGLE in failed and record['source'] == OPEN_LIBRARY
+    record['description_source'] = record['source'] if record.get('description') else ''
     title_job = _start_title_fill(record, jobs.get(GOOGLE))  # now, so it runs while the rest below is waited for
     deadline = time.monotonic() + EXTRA_WAIT_SECONDS
-    _add_edition(record, edition, deadline if record['source'] == OPEN_LIBRARY else 0)  # Open Library passed over as slow: only if already there
-    _fill_from_google_isbn(record, jobs.get(GOOGLE), deadline)
+    # Open Library passed over as slow: its edition record only if already there, unless ISBNdb lacks what it has.
+    needs_edition = record['source'] == OPEN_LIBRARY or (record['source'] == ISBNDB and any(_empty(record.get(k)) for k in ('format', 'dimensions', 'language')))
+    _add_edition(record, edition, deadline if needs_edition else 0)
+    _fill_same_isbn(record, jobs, providers, deadline)
     fill_deadline = time.monotonic() + FILL_WAIT_SECONDS
-    _add_google_extras(record, extras_job, fill_deadline)
+    _add_google_extras(record, extras_job, 0 if record['source'] == ISBNDB and _complete(record) else fill_deadline)
     record['filled'] = _fill_from_google(record, title_job, fill_deadline)
+    format_guessed = _empty(record.get('format'))
     _fill_format(record)
-    record.pop('volume_id', None)
+    format_guessed = format_guessed and not _empty(record.get('format'))
+    volume_id = record.pop('volume_id', None)
     record['missing'] = [k for k in FIELDS if record.get(k) in ('', None)]
+    running = [j for j in (*jobs.values(), edition, extras_job, title_job) if j is not None and not j.done()]
+    if running and _late_gaps(record, format_guessed):
+        # Something is still on its way and fields are empty: the answer goes out now, the rest is added in the
+        # background while staff check the page (it polls the details endpoint while `pending_until` is ahead).
+        record['lookup_id'] = uuid.uuid4().hex
+        record['pending_until'] = time.time() + LATE_WAIT_SECONDS + 1
+        _save(isbn13, record, complete=False)
+        _finish_in_background(isbn13, dict(record, volume_id=volume_id), jobs, providers, edition, extras_job, title_job, format_guessed)
+        return record
     _save(isbn13, record, complete=_google_answered(jobs.get(GOOGLE), extras_job) and bool(record.get('subjects')))
     return record
+
+
+def _late_gaps(record, format_guessed):
+    """Fields a late answer could still fill: empty ones (a guessed format counts as empty)."""
+    return [k for k in LATE_FIELDS if _empty(record.get(k)) or (k == 'format' and format_guessed)]
+
+
+def _finish_in_background(isbn13, record, jobs, providers, edition, extras_job, title_job, format_guessed):
+    """Wait (up to LATE_WAIT_SECONDS) for the providers that were too slow for the answer and fill the fields still
+    empty, then save the record again. In a thread of its own, not POOL (it waits on POOL jobs). The saved copy is only
+    replaced while it is still this lookup's (a "Refresh details" meanwhile wins)."""
+
+    def work():
+        try:
+            deadline = time.monotonic() + LATE_WAIT_SECONDS
+            if format_guessed:
+                record['format'] = ''  # a real format from a late answer beats the guess; guessed again below if none
+            _add_edition(record, edition, deadline)
+            _fill_same_isbn(record, jobs, providers, deadline)
+            _add_google_extras(record, extras_job, deadline)
+            job = title_job or _start_title_fill(record, jobs.get(GOOGLE))
+            record['filled'] = [*record.get('filled', []), *(f for f in _fill_from_google(record, job, deadline) if f not in record.get('filled', []))]
+            _fill_format(record)
+            record.pop('volume_id', None)
+            record['missing'] = [k for k in FIELDS if record.get(k) in ('', None)]
+            record.pop('pending_until', None)
+            saved = cached_metadata(isbn13)
+            if saved and saved.get('lookup_id') == record['lookup_id']:
+                _save(isbn13, record, complete=_google_answered(jobs.get(GOOGLE), extras_job) and bool(record.get('subjects')))
+        except Exception:
+            logger.exception('Finishing the lookup of %s in the background failed', isbn13)
+            saved = cached_metadata(isbn13)
+            if saved and saved.get('lookup_id') == record['lookup_id']:
+                _save(isbn13, {k: v for k, v in saved.items() if k != 'pending_until'}, complete=False)
+
+    threading.Thread(target=work, daemon=True, name=f'metadata-finish-{isbn13}').start()
 
 
 def _google_answered(google_job, extras_job):

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, Ban, Camera, ScanLine, Check, CircleAlert, Keyboard, Pencil, PencilLine, RefreshCw, RotateCcw, Search, SearchX, ServerCrash, Trash2 } from 'lucide-react'
-import { getDescription, getGenres, loadShelves, lookupIsbn, searchBooks } from '../../services/staffApi'
+import { ArrowRight, Ban, Camera, ScanLine, CircleAlert, Keyboard, PencilLine, RefreshCw, RotateCcw, Search, SearchX, ServerCrash, Trash2 } from 'lucide-react'
+import { getDescription, getGenres, getLateDetails, loadShelves, lookupIsbn, searchBooks } from '../../services/staffApi'
 import { addRecentIsbn, setRecentIsbnTitle } from '../../services/recentIsbns'
 import { shrinkPhoto } from '../../services/photo'
 import { checkIsbn } from '../../services/isbn'
@@ -18,7 +18,7 @@ import { Field, Input, Select, Textarea } from '../../components/ui/Form'
 import { GenrePicker } from '../../components/books/GenrePicker'
 import { PhotoDrop } from '../../components/books/PhotoDrop'
 import { Skeleton } from '../../components/ui/Feedback'
-import { cn, priceError } from '../../utils/format'
+import { cn, priceError, SOURCE_LABEL } from '../../utils/format'
 import { PriceBox } from '../../components/books/PriceBox'
 
 const FIELDS = ['title', 'author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'price', 'description', 'genre', 'language'] // price: typed by staff, never fetched
@@ -28,6 +28,34 @@ const pickValues = (m) => ({ ...Object.fromEntries(FIELDS.map((k) => [k, m?.[k] 
 const isEmpty = (v) => String(v ?? '').trim() === ''
 const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
 const MIN_SEARCH = 3 // letters of the title before Google matches are looked up
+const LATE_FIELDS = ['author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'description']
+const LATE_EVERY_MS = 1500 // while a slow book source is still waited for on the server (meta.pending)
+const LATE_FOR_MS = 25000
+
+/**
+ * Details a slow book source sent after the page opened (getLateDetails). A field takes the new value only while staff
+ * have not changed it (still what was fetched, usually empty); a genre only when none is chosen yet. -> { meta, values }
+ */
+function mergeLate(meta, values, late) {
+  const m = { ...meta, pending: late.pending, subjects: late.subjects?.length ? late.subjects : meta.subjects, ages: late.ages?.length ? late.ages : meta.ages }
+  const v = { ...values }
+  const took = []
+  for (const k of LATE_FIELDS) {
+    if (isEmpty(late[k]) || String(late[k]) === String(meta[k] ?? '') || String(values[k] ?? '') !== String(meta[k] ?? '')) continue
+    v[k] = late[k]
+    m[k] = late[k]
+    took.push(k)
+  }
+  const noGenre = [values.genre, values.language, meta.genre, meta.language].every(isEmpty)
+  if (noGenre && (late.genre || late.language)) {
+    Object.assign(v, { genre: late.genre, subgenres: late.subgenres, language: late.language })
+    Object.assign(m, { genre: late.genre, subgenres: late.subgenres, language: late.language, genreSource: late.genreSource })
+  }
+  m.filled = [...new Set([...(meta.filled || []), ...late.filled.filter((k) => took.includes(k))])]
+  m.missing = (meta.missing || []).filter((k) => isEmpty(m[k]))
+  m.coverUrl = meta.coverUrl || late.coverUrl
+  return { meta: m, values: v }
+}
 
 export default function BookMetadata() {
   const { isbn } = useParams()
@@ -47,9 +75,7 @@ export default function BookMetadata() {
   const [showErrors, setShowErrors] = useState(false)
   const [descriptionChecked, setDescriptionChecked] = useState(preset?.descriptionChecked ?? null) // the ISBN already asked about: a box staff cleared stays empty
   const [loadingDescription, setLoadingDescription] = useState(false)
-  // Found details open locked: staff press Edit to change them. Manual entry is always editable.
-  const [editing, setEditing] = useState(false)
-  const locked = !manual && !editing
+  const [titleTouched, setTitleTouched] = useState(false) // title matches are offered once staff go to the title box
 
   // Cover photo taken by staff (JPEG data URL), and the ISBN box (editable like the other fields).
   const [photo, setPhoto] = useState(preset?.photo ?? null)
@@ -110,6 +136,47 @@ export default function BookMetadata() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per book, when its details are on screen
   }, [state.status, manual, isbn, descriptionChecked])
 
+  // A book source too slow for the first answer is still waited for on the server (meta.pending): what it sends fills
+  // the fields staff have not touched, while they check the page. After Continue, the draft gets it instead.
+  const latest = useRef({ meta, values })
+  latest.current = { meta, values }
+  const mounted = useRef(true)
+  const lateRun = useRef(0)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (state.status !== 'ready' || manual || !meta?.pending) return
+    const run = ++lateRun.current // a newer lookup (Refresh details) stops this one
+    const until = Date.now() + LATE_FOR_MS
+    ;(async () => {
+      while (Date.now() < until && lateRun.current === run) {
+        await new Promise((r) => setTimeout(r, LATE_EVERY_MS))
+        let late
+        try {
+          late = await getLateDetails(isbn)
+        } catch {
+          continue // a missed poll: try again
+        }
+        if (lateRun.current !== run) return
+        if (mounted.current) {
+          const next = mergeLate(latest.current.meta, latest.current.values, late)
+          latest.current = next
+          setMeta(next.meta)
+          setValues(next.values)
+        } else {
+          setDraft((d) => (d?.isbn === isbn && d.meta && d.values ? { ...d, ...mergeLate(d.meta, d.values, late) } : d))
+        }
+        if (!late.pending) return
+      }
+      if (mounted.current && lateRun.current === run) setMeta((m) => (m ? { ...m, pending: false } : m)) // gave up waiting
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per lookup that is still being finished
+  }, [state.status, manual, isbn, meta?.pending])
+
   // "Refresh details": the book sources again instead of the saved lookup. Fields staff changed are kept (a genre with
   // its categories); the others take the new values. The description is looked for again when its box is empty.
   const [refreshing, setRefreshing] = useState(false)
@@ -157,7 +224,6 @@ export default function BookMetadata() {
   const fieldTag = (k) => (edited(k) ? <EditedTag /> : filled.includes(k) ? <VerifyTag /> : null)
   // Shown next to the source badge (and on Review / Submissions): details, ISBN or photo changed.
   const bookEdited = isDraftEdited({ manual, meta, values, photo, isbn, originalIsbn })
-  const lockedClass = locked && 'input--readonly'
 
   const draftFor = (targetIsbn, extra) => ({ isbn: targetIsbn, originalIsbn, meta, manual, values, photo, descriptionChecked, ...extra })
 
@@ -205,7 +271,7 @@ export default function BookMetadata() {
   const [dismissed, setDismissed] = useState(null)
   // Only while something is still empty: coming back to a filled-in page must not open the list again.
   const fillable = ['author', 'publisher', 'year', 'pages'].some((k) => isEmpty(values[k]))
-  const canSuggest = state.status === 'ready' && !locked && (manual || missing.length > 0) && fillable
+  const canSuggest = state.status === 'ready' && (manual || (missing.length > 0 && titleTouched)) && fillable
   const query = canSuggest && values.title.trim().length >= MIN_SEARCH && values.title !== pickedTitle ? values.title.trim() : ''
   const searched = useDebounce(query, 500)
 
@@ -250,7 +316,6 @@ export default function BookMetadata() {
     setShowErrors(true)
     if (!isbnCheck.isbn13) {
       setIsbnError('Enter a valid ISBN-10 or ISBN-13.')
-      setEditing(true)
       return
     }
     if (newIsbn && !manual) {
@@ -258,9 +323,8 @@ export default function BookMetadata() {
       return
     }
     if (invalid) {
-      setEditing(true) // e.g. no author found: open the fields so it can be filled in
       const first = ['title', 'author', 'price'].find((k) => errors[k])
-      if (first) setTimeout(() => document.getElementById(`m-${first}`)?.focus(), 0) // after the fields unlock
+      if (first) document.getElementById(`m-${first}`)?.focus() // e.g. no author found: straight to it
       return
     }
     const finalIsbn = isbnCheck.isbn13 // manual entry may keep a corrected ISBN without a lookup
@@ -294,7 +358,7 @@ export default function BookMetadata() {
                 <Skeleton h={44} r={8} />
               </div>
             ))}
-            <p className="meta-skel__note">Looking up Google Books, then Open Library…</p>
+            <p className="meta-skel__note">Looking up ISBNdb, Open Library and Google Books…</p>
           </div>
         )}
 
@@ -349,22 +413,18 @@ export default function BookMetadata() {
         {state.status === 'ready' && (
           <div className="meta">
             <div className="meta-hero">
-              <PhotoDrop className="meta-hero__cover" onFile={takePhoto} disabled={locked}>
+              <PhotoDrop className="meta-hero__cover" onFile={takePhoto}>
                 <BookCover title={values.title || 'Untitled'} author={values.author} isbn={meta?.noCover ? null : isbn} photo={photo} size="lg" />
-                {!locked && (
-                  <>
-                    <Button as="label" size="sm" icon={Camera} className="meta-hero__photo-btn">
-                      {photo || !manual ? 'Change photo' : 'Add photo'}
-                      <input type="file" accept="image/*" onChange={choosePhoto} hidden />
-                    </Button>
-                    {photo && (
-                      <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setPhoto(null)}>
-                        Remove photo
-                      </Button>
-                    )}
-                    <span className="photo-drop__hint">or drag an image here</span>
-                  </>
+                <Button as="label" size="sm" icon={Camera} className="meta-hero__photo-btn">
+                  {photo || !manual ? 'Change photo' : 'Add photo'}
+                  <input type="file" accept="image/*" onChange={choosePhoto} hidden />
+                </Button>
+                {photo && (
+                  <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setPhoto(null)}>
+                    Remove photo
+                  </Button>
                 )}
+                <span className="photo-drop__hint">or drag an image here</span>
                 {photoError && (
                   <p className="field__error" role="alert">
                     {photoError}
@@ -380,7 +440,12 @@ export default function BookMetadata() {
                     {bookEdited && <EditedTag />}
                   </span>
                 )}
-                <p className="meta-hero__found">{manual ? 'Entered manually' : `Metadata found via ${meta.source === 'google' ? 'Google Books' : 'Open Library'}`}</p>
+                <p className="meta-hero__found">{manual ? 'Entered manually' : `Metadata found via ${SOURCE_LABEL[meta.source] || 'Open Library'}`}</p>
+                {!manual && meta.pending && (
+                  <p className="meta-hero__late" role="status">
+                    <RefreshCw size={12} className="spin" aria-hidden /> Still looking for more details…
+                  </p>
+                )}
                 {!manual && (
                   <div className="meta-hero__refresh">
                     <Button variant="ghost" size="sm" icon={RefreshCw} loading={refreshing} onClick={refreshDetails}>
@@ -417,13 +482,13 @@ export default function BookMetadata() {
             {(missing.length > 0 || manual) && (
               <div className="callout callout--warn">
                 <CircleAlert size={17} aria-hidden />
-                <p>{manual ? 'Enter the book details from the cover. Title and author are required.' : 'Some information couldn’t be found. Please complete the fields manually.'}</p>
+                <p>{manual ? 'Enter the book details from the cover. Title and author are required.' : meta.pending ? 'Some details are still being looked for: empty fields fill in by themselves. You can type them meanwhile.' : 'Some information couldn’t be found. Please complete the fields manually.'}</p>
               </div>
             )}
             {!manual && missing.length === 0 && (
               <div className="callout callout--note">
                 <PencilLine size={16} aria-hidden />
-                <p>Fetched details can be wrong. Check them against the book — tap Edit to correct them.</p>
+                <p>Fetched details can be wrong. Check them against the book and correct any that are wrong.</p>
               </div>
             )}
 
@@ -443,9 +508,9 @@ export default function BookMetadata() {
                   size="lg"
                   value={values.title}
                   onChange={set('title')}
-                  readOnly={locked}
+                  onFocus={() => setTitleTouched(true)}
                   onKeyDown={(e) => e.key === 'Escape' && setDismissed(query)}
-                  className={cn(missing.includes('title') && !values.title && 'is-missing', lockedClass)}
+                  className={cn(missing.includes('title') && !values.title && 'is-missing')}
                   aria-controls={showSuggestions ? 'm-title-matches' : undefined}
                 />
                 {showSuggestions && (
@@ -467,17 +532,17 @@ export default function BookMetadata() {
                 )}
               </Field>
               <Field label="Author" htmlFor="m-author" error={showErrors && errors.author} badge={fieldTag('author')}>
-                <Input id="m-author" size="lg" value={values.author} onChange={set('author')} readOnly={locked} className={cn(missing.includes('author') && !values.author && 'is-missing', lockedClass)} />
+                <Input id="m-author" size="lg" value={values.author} onChange={set('author')} className={cn(missing.includes('author') && !values.author && 'is-missing')} />
               </Field>
               <Field label="Publisher" htmlFor="m-pub" optional badge={fieldTag('publisher')}>
-                <Input id="m-pub" value={values.publisher} onChange={set('publisher')} readOnly={locked} className={cn(missing.includes('publisher') && !values.publisher && 'is-missing', lockedClass)} placeholder={missing.includes('publisher') ? 'Not found — add if printed on the book' : ''} />
+                <Input id="m-pub" value={values.publisher} onChange={set('publisher')} className={cn(missing.includes('publisher') && !values.publisher && 'is-missing')} placeholder={missing.includes('publisher') ? 'Not found — add if printed on the book' : ''} />
               </Field>
               <div className="meta-form__row">
                 <Field label="Year" htmlFor="m-year" optional error={showErrors && errors.year} badge={fieldTag('year')}>
-                  <Input id="m-year" inputMode="numeric" value={values.year} onChange={set('year')} readOnly={locked} className={cn(missing.includes('year') && !values.year && 'is-missing', lockedClass)} />
+                  <Input id="m-year" inputMode="numeric" value={values.year} onChange={set('year')} className={cn(missing.includes('year') && !values.year && 'is-missing')} />
                 </Field>
                 <Field label="Pages" htmlFor="m-pages" optional error={showErrors && errors.pages} badge={fieldTag('pages')}>
-                  <Input id="m-pages" inputMode="numeric" value={values.pages} onChange={set('pages')} readOnly={locked} className={cn(missing.includes('pages') && !values.pages && 'is-missing', lockedClass)} />
+                  <Input id="m-pages" inputMode="numeric" value={values.pages} onChange={set('pages')} className={cn(missing.includes('pages') && !values.pages && 'is-missing')} />
                 </Field>
               </div>
               {/* Desktop: ISBN | Format + Dimensions, under Publisher | Year + Pages */}
@@ -489,22 +554,19 @@ export default function BookMetadata() {
                     inputMode="numeric"
                     maxLength={17}
                     value={isbnInput}
-                    readOnly={locked}
-                    aria-readonly={locked}
                     onChange={(e) => {
                       setIsbnInput(e.target.value)
                       setIsbnError('')
                     }}
-                    aria-invalid={!locked && isbnCheck.state === 'invalid'}
-                    className={cn(lockedClass)}
+                    aria-invalid={isbnCheck.state === 'invalid'}
                   />
-                  {!locked && newIsbn && (
+                  {newIsbn && (
                     <Button variant="dark" size="lg" icon={Search} onClick={lookUpNewIsbn} loading={lookingUp}>
                       Look up
                     </Button>
                   )}
                 </div>
-                {!locked && !isbnError && isbnInput !== isbn && <p className="field__hint">{isbnCheck.message}</p>}
+                {!isbnError && isbnInput !== isbn && <p className="field__hint">{isbnCheck.message}</p>}
               </Field>
               <div className="meta-form__row">
                 {/* Always editable, like genre and language: often guessed, so staff check it against the book. */}
@@ -519,7 +581,7 @@ export default function BookMetadata() {
                   </Select>
                 </Field>
                 <Field label="Dimensions" htmlFor="m-dimensions" optional hint="mm: width x height x thickness" badge={fieldTag('dimensions')}>
-                  <Input id="m-dimensions" value={values.dimensions ?? ''} onChange={set('dimensions')} readOnly={locked} className={cn(lockedClass)} placeholder={locked ? '' : '126 x 176 x 21'} />
+                  <Input id="m-dimensions" value={values.dimensions ?? ''} onChange={set('dimensions')} placeholder="126 x 176 x 21" />
                 </Field>
               </div>
               {/* Always editable: taken from the store's Shopify product, or guessed from the book data; staff confirm it. */}
@@ -542,9 +604,7 @@ export default function BookMetadata() {
                   maxLength={5000}
                   value={values.description ?? ''}
                   onChange={set('description')}
-                  readOnly={locked}
-                  className={cn(lockedClass)}
-                  placeholder={loadingDescription ? '' : locked ? 'No description found. Tap Edit to add one.' : 'What is this book about?'}
+                  placeholder={loadingDescription ? '' : 'What is this book about?'}
                 />
               </Field>
               <button type="submit" hidden />
@@ -553,12 +613,7 @@ export default function BookMetadata() {
         )}
       </div>
       {state.status === 'ready' && (
-        <BottomBar className={cn(!manual && 'bottombar--split')}>
-          {!manual && (
-            <Button size="xl" block icon={editing ? Check : Pencil} onClick={() => setEditing((on) => !on)} aria-pressed={editing}>
-              {editing ? 'Done' : 'Edit'}
-            </Button>
-          )}
+        <BottomBar>
           <Button variant="primary" size="xl" block iconRight={ArrowRight} onClick={proceed}>
             Continue
           </Button>

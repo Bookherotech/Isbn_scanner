@@ -85,4 +85,4 @@ export function plural(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`
 }
 
-export const SOURCE_LABEL = { google: 'Google Books', openlibrary: 'Open Library', manual: 'Manual entry' }
+export const SOURCE_LABEL = { isbndb: 'ISBNdb', google: 'Google Books', openlibrary: 'Open Library', manual: 'Manual entry' }
