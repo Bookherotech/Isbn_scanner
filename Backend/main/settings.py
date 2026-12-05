@@ -254,6 +254,10 @@ SIMPLE_JWT = {
 # search still fills in details when staff type a book in by hand (GET /api/staff/book-search/).
 METADATA_PROVIDERS = config('METADATA_PROVIDERS', default='openlibrary,google', cast=Csv())
 GOOGLE_BOOKS_API_KEY = config('GOOGLE_BOOKS_API_KEY', default='')
+# ISBNdb (paid): with a key it is asked first, next to the providers above, and its details win; the others fill what
+# it lacks. The URL depends on the plan: api2.isbndb.com (Basic), api.premium.isbndb.com, api.pro.isbndb.com.
+ISBNDB_API_KEY = config('ISBNDB_API_KEY', default='')
+ISBNDB_API_URL = config('ISBNDB_API_URL', default='https://api2.isbndb.com')
 METADATA_TIMEOUT_SECONDS = config('METADATA_TIMEOUT_SECONDS', default=5, cast=int)  # per provider
 
 # Shopify (integrations.shopify): a Dev Dashboard app installed on our store. The Client ID / secret are swapped

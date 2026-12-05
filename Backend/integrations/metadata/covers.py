@@ -14,7 +14,7 @@ from integrations.metadata.exceptions import ProviderError
 from integrations.metadata.http import get_image
 
 OPEN_LIBRARY_ISBN = 'https://covers.openlibrary.org/b/isbn/{isbn}-{size}.jpg?default=false'  # 404 when there is no cover
-ALLOWED_HOSTS = ('openlibrary.org', 'google.com', 'googleusercontent.com')  # the metadata providers' image hosts
+ALLOWED_HOSTS = ('openlibrary.org', 'google.com', 'googleusercontent.com', 'isbndb.com')  # the metadata providers' image hosts
 TIMEOUT = 15  # seconds per network step: Open Library often redirects to archive.org, which is slow
 ALL_DOWNLOADS_SECONDS = 20  # the downloads run together; after this the best one so far is used
 GOOGLE_WIDTH = 800  # Google sends its image at most this wide (never bigger than it has)

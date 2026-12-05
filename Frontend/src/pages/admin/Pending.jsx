@@ -95,6 +95,7 @@ export default function Pending() {
         <StaffFilter value={staff} onChange={reset(setStaff)} />
         <Select value={source} onChange={(e) => reset(setSource)(e.target.value)} aria-label="Metadata source">
           <option value="">Any source</option>
+          <option value="isbndb">ISBNdb</option>
           <option value="google">Google Books</option>
           <option value="openlibrary">Open Library</option>
           <option value="manual">Manual entry</option>

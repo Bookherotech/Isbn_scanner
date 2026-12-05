@@ -1028,6 +1028,7 @@ dl .fact--wide { grid-column: 1 / -1; }
 }
 .source--google { background: var(--info-bg); color: var(--info); }
 .source--openlibrary { background: #efe8f6; color: #5c3f86; }
+.source--isbndb { background: var(--success-bg); color: var(--success); }
 .source--manual { background: var(--sunken); color: var(--ink-2); }
 .source__note { font-weight: 500; opacity: 0.8; }
 

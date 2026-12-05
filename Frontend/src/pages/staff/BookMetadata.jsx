@@ -18,7 +18,7 @@ import { Field, Input, Select, Textarea } from '../../components/ui/Form'
 import { GenrePicker } from '../../components/books/GenrePicker'
 import { PhotoDrop } from '../../components/books/PhotoDrop'
 import { Skeleton } from '../../components/ui/Feedback'
-import { cn, priceError } from '../../utils/format'
+import { cn, priceError, SOURCE_LABEL } from '../../utils/format'
 import { PriceBox } from '../../components/books/PriceBox'
 
 const FIELDS = ['title', 'author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'price', 'description', 'genre', 'language'] // price: typed by staff, never fetched
@@ -294,7 +294,7 @@ export default function BookMetadata() {
                 <Skeleton h={44} r={8} />
               </div>
             ))}
-            <p className="meta-skel__note">Looking up Google Books, then Open Library…</p>
+            <p className="meta-skel__note">Looking up ISBNdb, Open Library and Google Books…</p>
           </div>
         )}
 
@@ -380,7 +380,7 @@ export default function BookMetadata() {
                     {bookEdited && <EditedTag />}
                   </span>
                 )}
-                <p className="meta-hero__found">{manual ? 'Entered manually' : `Metadata found via ${meta.source === 'google' ? 'Google Books' : 'Open Library'}`}</p>
+                <p className="meta-hero__found">{manual ? 'Entered manually' : `Metadata found via ${SOURCE_LABEL[meta.source] || 'Open Library'}`}</p>
                 {!manual && (
                   <div className="meta-hero__refresh">
                     <Button variant="ghost" size="sm" icon={RefreshCw} loading={refreshing} onClick={refreshDetails}>
