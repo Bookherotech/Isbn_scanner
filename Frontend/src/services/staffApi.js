@@ -113,6 +113,18 @@ export async function lookupIsbn(isbn13, { refresh = false } = {}) {
     if (error?.code !== 'service_unavailable') throw error
     m = await call(url)
   }
+  return mapLookup(m)
+}
+
+/**
+ * GET /api/staff/isbn/<isbn>/late/ -> the same shape as lookupIsbn, from the server's saved lookup. Asked while
+ * `pending` (a slow book source is still being waited for on the server): it then has what that source added.
+ */
+export async function getLateDetails(isbn13) {
+  return mapLookup(await call(`/api/staff/isbn/${encodeURIComponent(isbn13)}/late/`))
+}
+
+function mapLookup(m) {
   return {
     isbn: m.isbn,
     title: m.title,
@@ -134,6 +146,7 @@ export async function lookupIsbn(isbn13, { refresh = false } = {}) {
     fallback: m.fallback,
     missing: m.missing,
     filled: m.filled || [], // fields from a Google Books title match: staff should verify them
+    pending: !!m.pending, // a slow book source may still add details: see getLateDetails
   }
 }
 

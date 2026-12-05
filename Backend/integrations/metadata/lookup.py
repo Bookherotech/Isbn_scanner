@@ -4,6 +4,7 @@ asked at the same time; results are cached."""
 import logging
 import threading
 import time
+import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as wait_for
 
@@ -54,8 +55,12 @@ def active_providers():
 POOL = ThreadPoolExecutor(max_workers=16, thread_name_prefix='metadata')
 SLOW_GRACE_SECONDS = 0.3  # the preferred provider still busy this long after another one found the book: use that one (Open Library often takes 3-20 s)
 ISBNDB_GRACE_SECONDS = 2.0  # ISBNdb comes first: it is waited for longer (it usually answers within a second)
-EXTRA_WAIT_SECONDS = 1.5  # how much longer the extras (format, size, Google's categories) may hold up the answer
-FILL_WAIT_SECONDS = 2.0  # then the Google title fill-in and Google's full record (both already running) may take this much longer
+EXTRA_WAIT_SECONDS = 1.0  # how much longer the extras (format, size, Google's categories) may hold up the answer
+FILL_WAIT_SECONDS = 0.5  # then the Google title fill-in and Google's full record (both already running) may take this much longer
+# Providers still busy after that are not dropped: the answer goes out and they are waited for this much longer in the
+# background; what they send fills the fields still empty (staff's page picks it up, see _finish_in_background).
+LATE_WAIT_SECONDS = 15.0
+LATE_FIELDS = FROM_SAME_ISBN
 
 
 def _fetch(provider, isbn13, timeout):
@@ -167,7 +172,7 @@ def _fill_same_isbn(record, jobs, providers, deadline):
         found = _result(jobs[provider], deadline if wait else 0)
         if not found:
             continue
-        if found.get('cover_url') and found['cover_url'] != record.get('cover_url'):
+        if found.get('cover_url') and found['cover_url'] != record.get('cover_url') and found['cover_url'] not in record.get('more_covers', []):
             record['more_covers'] = [*record.get('more_covers', []), found['cover_url']]
         empty = [k for k in FROM_SAME_ISBN if _empty(record.get(k))]
         for field in empty:
@@ -284,6 +289,12 @@ def cached_metadata(isbn13):
     return entry['record'] if entry else None
 
 
+def still_looking(record):
+    """True while slow providers are still being waited for in the background (see _finish_in_background): fields
+    may still be filled; the staff page asks again."""
+    return bool(record) and (record.get('pending_until') or 0) > time.time()
+
+
 def _save(isbn13, record, complete):
     _store().set(_cache_key(isbn13), {'record': record, 'fetched_at': time.time()}, COMPLETE_SECONDS if complete else INCOMPLETE_SECONDS)
 
@@ -368,11 +379,58 @@ def _look_up_and_save(isbn13):
     fill_deadline = time.monotonic() + FILL_WAIT_SECONDS
     _add_google_extras(record, extras_job, 0 if record['source'] == ISBNDB and _complete(record) else fill_deadline)
     record['filled'] = _fill_from_google(record, title_job, fill_deadline)
+    format_guessed = _empty(record.get('format'))
     _fill_format(record)
-    record.pop('volume_id', None)
+    format_guessed = format_guessed and not _empty(record.get('format'))
+    volume_id = record.pop('volume_id', None)
     record['missing'] = [k for k in FIELDS if record.get(k) in ('', None)]
+    running = [j for j in (*jobs.values(), edition, extras_job, title_job) if j is not None and not j.done()]
+    if running and _late_gaps(record, format_guessed):
+        # Something is still on its way and fields are empty: the answer goes out now, the rest is added in the
+        # background while staff check the page (it polls the details endpoint while `pending_until` is ahead).
+        record['lookup_id'] = uuid.uuid4().hex
+        record['pending_until'] = time.time() + LATE_WAIT_SECONDS + 1
+        _save(isbn13, record, complete=False)
+        _finish_in_background(isbn13, dict(record, volume_id=volume_id), jobs, providers, edition, extras_job, title_job, format_guessed)
+        return record
     _save(isbn13, record, complete=_google_answered(jobs.get(GOOGLE), extras_job) and bool(record.get('subjects')))
     return record
+
+
+def _late_gaps(record, format_guessed):
+    """Fields a late answer could still fill: empty ones (a guessed format counts as empty)."""
+    return [k for k in LATE_FIELDS if _empty(record.get(k)) or (k == 'format' and format_guessed)]
+
+
+def _finish_in_background(isbn13, record, jobs, providers, edition, extras_job, title_job, format_guessed):
+    """Wait (up to LATE_WAIT_SECONDS) for the providers that were too slow for the answer and fill the fields still
+    empty, then save the record again. In a thread of its own, not POOL (it waits on POOL jobs). The saved copy is only
+    replaced while it is still this lookup's (a "Refresh details" meanwhile wins)."""
+
+    def work():
+        try:
+            deadline = time.monotonic() + LATE_WAIT_SECONDS
+            if format_guessed:
+                record['format'] = ''  # a real format from a late answer beats the guess; guessed again below if none
+            _add_edition(record, edition, deadline)
+            _fill_same_isbn(record, jobs, providers, deadline)
+            _add_google_extras(record, extras_job, deadline)
+            job = title_job or _start_title_fill(record, jobs.get(GOOGLE))
+            record['filled'] = [*record.get('filled', []), *(f for f in _fill_from_google(record, job, deadline) if f not in record.get('filled', []))]
+            _fill_format(record)
+            record.pop('volume_id', None)
+            record['missing'] = [k for k in FIELDS if record.get(k) in ('', None)]
+            record.pop('pending_until', None)
+            saved = cached_metadata(isbn13)
+            if saved and saved.get('lookup_id') == record['lookup_id']:
+                _save(isbn13, record, complete=_google_answered(jobs.get(GOOGLE), extras_job) and bool(record.get('subjects')))
+        except Exception:
+            logger.exception('Finishing the lookup of %s in the background failed', isbn13)
+            saved = cached_metadata(isbn13)
+            if saved and saved.get('lookup_id') == record['lookup_id']:
+                _save(isbn13, {k: v for k, v in saved.items() if k != 'pending_until'}, complete=False)
+
+    threading.Thread(target=work, daemon=True, name=f'metadata-finish-{isbn13}').start()
 
 
 def _google_answered(google_job, extras_job):
