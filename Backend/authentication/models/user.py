@@ -3,13 +3,13 @@ from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.utils import timezone
 
-from authentication.constants import Role
+from authentication.constants import ADMIN_ROLES, Role
 from authentication.managers import UserManager
 from authentication.validators import validate_phone_number
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    """BookHero user. Logs in with email + password; `role` is Admin (Super Admin) or Staff."""
+    """BookHero user. Logs in with email + password; `role` is Super Admin, Admin or Staff (see Role)."""
 
     email = models.EmailField(max_length=254, unique=True)  # unique => indexed; the login lookup key. MySQL's default collation makes it case-insensitive
     full_name = models.CharField(max_length=150, blank=True)
@@ -48,4 +48,14 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def is_admin_role(self):
+        """Super Admin or Admin: may use the admin panel."""
+        return self.role in ADMIN_ROLES
+
+    @property
+    def is_super_admin(self):
         return self.role == Role.ADMIN
+
+    @property
+    def audience_role(self):
+        """The notification audience this user reads: 'admin' for both admin roles, else 'staff'."""
+        return Role.ADMIN if self.role in ADMIN_ROLES else self.role

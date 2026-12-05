@@ -11,6 +11,7 @@ from .password_reset_request_view import PasswordResetRequestView
 from .password_reset_verify_view import PasswordResetVerifyView
 from .refresh_view import RefreshView
 from .resend_otp_view import ResendOtpView
+from .staff_admin_role_view import StaffAdminRoleView
 from .staff_create_view import StaffCreateView
 from .staff_detail_view import StaffDetailView
 from .staff_email_change_confirm_view import StaffEmailChangeConfirmView
@@ -21,4 +22,4 @@ from .staff_password_view import StaffPasswordView
 from .user_list_view import UserListView
 from .verify_otp_view import VerifyOtpView
 
-__all__ = ['AdminTransferApproveView', 'AdminTransferCompleteView', 'AdminTransferResendView', 'AdminTransferStartView', 'LoginView', 'LogoutView', 'MePasswordView', 'MeView', 'PasswordResetConfirmView', 'PasswordResetRequestView', 'PasswordResetVerifyView', 'RefreshView', 'ResendOtpView', 'StaffCreateView', 'StaffDetailView', 'StaffEmailChangeConfirmView', 'StaffEmailChangeView', 'StaffEmailVerificationConfirmView', 'StaffEmailVerificationView', 'StaffPasswordView', 'UserListView', 'VerifyOtpView']
+__all__ = ['AdminTransferApproveView', 'AdminTransferCompleteView', 'AdminTransferResendView', 'AdminTransferStartView', 'LoginView', 'LogoutView', 'MePasswordView', 'MeView', 'PasswordResetConfirmView', 'PasswordResetRequestView', 'PasswordResetVerifyView', 'RefreshView', 'ResendOtpView', 'StaffAdminRoleView', 'StaffCreateView', 'StaffDetailView', 'StaffEmailChangeConfirmView', 'StaffEmailChangeView', 'StaffEmailVerificationConfirmView', 'StaffEmailVerificationView', 'StaffPasswordView', 'UserListView', 'VerifyOtpView']

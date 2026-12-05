@@ -16,7 +16,7 @@ export default function Profile() {
         <Avatar name={user.name} hue={user.hue} size={64} />
         <div>
           <h1>{user.name}</h1>
-          <p className="muted">{user.role === 'admin' ? 'Super Admin' : 'Staff'}</p>
+          <p className="muted">{user.role === 'admin' ? user.title : 'Staff'}</p>
         </div>
         {/* Extra account facts: shown on large screens only (see .profile__meta in pages.css) */}
         <dl className="profile__meta">

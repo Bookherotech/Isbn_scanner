@@ -117,7 +117,7 @@ export default function OtpStep({ challenge, emailHint, expiresAt: firstExpiry, 
       </span>
       <h1 className="login__title">Check your email</h1>
       <p className="login__sub">
-        We sent a {LENGTH}-digit code to <strong>{emailHint}</strong>. Enter it to finish signing in as Super Admin.
+        We sent a {LENGTH}-digit code to <strong>{emailHint}</strong>. Enter it to finish signing in.
       </p>
 
       <form onSubmit={submit} noValidate>

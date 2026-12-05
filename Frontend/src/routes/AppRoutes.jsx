@@ -37,6 +37,12 @@ const BookView = lazy(() => import('../pages/staff/BookView'))
 const StaffNotifications = lazy(() => import('../pages/staff/Notifications'))
 const Profile = lazy(() => import('../pages/staff/Profile'))
 
+/** The Staff page: the Super Admin only. An Admin who opens it is sent to the dashboard. */
+function RequireSuperAdmin({ children }) {
+  const { user } = useAuth()
+  return user?.superAdmin ? children : <Navigate to="/admin" replace />
+}
+
 function RequireRole({ role, children }) {
   const { user } = useAuth()
   const location = useLocation()
@@ -80,7 +86,7 @@ export function AppRoutes() {
         <Route path="shelves" element={<Shelves />} />
         <Route path="genres" element={<Genres />} />
         <Route path="blocked-books" element={<BlockedBooks />} />
-        <Route path="staff" element={<StaffAdmin />} />
+        <Route path="staff" element={<RequireSuperAdmin><StaffAdmin /></RequireSuperAdmin>} />
         <Route path="notifications" element={<AdminNotifications />} />
         <Route path="activity" element={<ActivityLog />} />
         <Route path="reports" element={<Reports />} />
