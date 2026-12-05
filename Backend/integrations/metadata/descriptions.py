@@ -1,4 +1,4 @@
-"""A book's description: Open Library by ISBN, then Google Books by title. Separate from lookup_isbn because it takes
+"""A book's description: the one the lookup already has (ISBNdb or Google), else Open Library by ISBN, then Google Books by title. Separate from lookup_isbn because it takes
 extra calls (1-8 s), so the scan screen shows the other details first and fills this in when it arrives."""
 
 import html
@@ -56,8 +56,9 @@ def find_description(isbn13, title='', author=''):
     if cached is not None:
         return cached
 
-    from_lookup = (cached_metadata(isbn13) or {}).get('description')  # Google already sent it with the book
-    sources = [(GOOGLE, lambda: from_lookup)] if from_lookup else []
+    saved = cached_metadata(isbn13) or {}
+    from_lookup = saved.get('description')  # ISBNdb or Google already sent it with the book
+    sources = [(saved.get('description_source') or GOOGLE, lambda: from_lookup)] if from_lookup else []
     if OPEN_LIBRARY in settings.METADATA_PROVIDERS:
         sources.append((OPEN_LIBRARY, lambda: open_library.fetch_description(isbn13, timeout=settings.METADATA_TIMEOUT_SECONDS)))
     if GOOGLE in settings.METADATA_PROVIDERS:

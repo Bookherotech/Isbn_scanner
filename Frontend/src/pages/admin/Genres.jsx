@@ -13,15 +13,15 @@ import { cn } from '../../utils/format'
 const NOT_IN_STORE = 'Not on Shopify yet: the tag is created when the first book with it is approved.'
 
 /**
- * Genres and categories staff pick after scanning. The store's own ones (from Shopify) are locked; admins can add
- * more, and rename or delete those while no book uses them.
+ * Genres, categories and languages staff pick after scanning. The store's own ones (from Shopify) are locked; admins
+ * can add more, and rename or delete those while no book uses them. A language is a choice of the Genre list too.
  */
 export default function Genres() {
   const { toast } = useToast()
   const [q, setQ] = useState('')
   const dq = useDebounce(q, 150).trim().toLowerCase()
   const { data, loading, error, reload, refreshing } = useQuery(() => getGenrePage(), [])
-  const [dialog, setDialog] = useState(null) // { parent?, parentName? } to add | { item, parentName? } to edit
+  const [dialog, setDialog] = useState(null) // { parent?, parentName?, language? } to add | { item, parentName?, language? } to edit
 
   const genres = useMemo(() => {
     if (!data) return []
@@ -30,10 +30,11 @@ export default function Genres() {
       .map((g) => (g.name.toLowerCase().includes(dq) ? g : { ...g, subs: g.subs.filter((s) => s.name.toLowerCase().includes(dq)) }))
       .filter((g) => g.name.toLowerCase().includes(dq) || g.subs.length)
   }, [data, dq])
+  const languages = useMemo(() => (data ? data.languages.filter((l) => !dq || l.name.toLowerCase().includes(dq)) : []), [data, dq])
   const totals = data && {
     genres: data.genres.length,
     subs: data.genres.reduce((n, g) => n + g.subs.length, 0),
-    added: data.genres.reduce((n, g) => n + (g.added ? 1 : 0) + g.subs.filter((s) => s.added).length, 0),
+    added: data.genres.reduce((n, g) => n + (g.added ? 1 : 0) + g.subs.filter((s) => s.added).length, 0) + data.languages.filter((l) => l.added).length,
   }
 
   return (
@@ -68,7 +69,7 @@ export default function Genres() {
         <ErrorState error={error} onRetry={reload} />
       ) : loading ? (
         <Skeleton h={360} r={10} />
-      ) : genres.length === 0 ? (
+      ) : genres.length === 0 && languages.length === 0 ? (
         <EmptyState art="shelf" title="Nothing found">
           No genre or category matches “{q.trim()}”.
         </EmptyState>
@@ -122,7 +123,7 @@ export default function Genres() {
               )}
             </section>
           ))}
-          {!dq && data.languages.length > 0 && (
+          {(!dq || languages.length > 0 || 'languages'.includes(dq)) && (
             <section className="panel genre-card" aria-label="Languages">
               <header className="genre-card__head">
                 <div className="genre-card__title">
@@ -131,15 +132,33 @@ export default function Genres() {
                     <Lock size={11} aria-hidden /> Shopify
                   </span>
                 </div>
+                <span className="genre-card__actions">
+                  <Button size="sm" variant="ghost" icon={Plus} onClick={() => setDialog({ language: true })}>
+                    Language
+                  </Button>
+                </span>
               </header>
               <div className="genre-chips">
-                {data.languages.map((l) => (
-                  <span key={l.name} className="chip-btn genre-chip genre-chip--store">
-                    {l.name}
-                  </span>
-                ))}
+                {(dq && !'languages'.includes(dq) ? languages : data.languages).map((l) =>
+                  l.added ? (
+                    <button
+                      key={l.name}
+                      type="button"
+                      className={cn('chip-btn genre-chip genre-chip--added', !l.inStore && 'is-new')}
+                      title={l.inStore ? 'Added here · on Shopify. Click to rename or delete.' : `Added here. ${NOT_IN_STORE} Click to rename or delete.`}
+                      onClick={() => setDialog({ item: l, language: true })}
+                    >
+                      {l.name}
+                      <Pencil size={11} aria-hidden />
+                    </button>
+                  ) : (
+                    <span key={l.name} className="chip-btn genre-chip genre-chip--store" title="From Shopify: can’t be changed here">
+                      {l.name}
+                    </span>
+                  ),
+                )}
               </div>
-              <p className="genre-card__empty">Shown in the Genre list too: a book in one of these languages gets no genre.</p>
+              <p className="genre-card__empty">Each language is its own choice in the staff Genre list. A book with a language gets no genre.</p>
             </section>
           )}
         </div>
@@ -157,17 +176,21 @@ export default function Genres() {
 function GenreDialog({ dialog, onClose, onDone }) {
   const item = dialog?.item
   const isCategory = item ? Boolean(dialog.parentName) : Boolean(dialog?.parent)
-  const what = isCategory ? 'category' : 'genre'
-  const title = item ? `Edit ${what}` : isCategory ? `Add category to ${dialog.parentName}` : 'Add genre'
+  const what = dialog?.language ? 'language' : isCategory ? 'category' : 'genre'
+  const title = item ? `Edit ${what}` : isCategory ? `Add category to ${dialog.parentName}` : `Add ${what}`
   return (
     <Modal
       open={!!dialog}
       onClose={onClose}
       size="sm"
       title={title}
-      description={item ? undefined : `It shows in the staff and admin genre pickers right away, and is created on Shopify when the first book with it is approved.`}
+      description={
+        item
+          ? undefined
+          : `It shows in the staff and admin Genre list right away${what === 'language' ? ' as its own choice' : ''}, and is created on Shopify when the first book with it is approved.`
+      }
     >
-      {dialog && <GenreForm key={item?.id ?? `new-${dialog.parent}`} dialog={dialog} what={what} onClose={onClose} onDone={onDone} />}
+      {dialog && <GenreForm key={item?.id ?? `new-${what}-${dialog.parent}`} dialog={dialog} what={what} onClose={onClose} onDone={onDone} />}
     </Modal>
   )
 }
@@ -179,7 +202,7 @@ function GenreForm({ dialog, what, onClose, onDone }) {
   const [busy, setBusy] = useState('')
   const [confirm, setConfirm] = useState(false)
   const used = item?.books > 0
-  const hasAdded = item && !dialog.parentName && item.subs?.some((s) => s.added)
+  const hasAdded = what === 'genre' && item?.subs?.some((s) => s.added)
   const locked = used ? `${item.books} book${item.books === 1 ? '' : 's'} use${item.books === 1 ? 's' : ''} this ${what}, so it can’t be renamed or deleted.` : ''
 
   const submit = async (e) => {
@@ -189,8 +212,8 @@ function GenreForm({ dialog, what, onClose, onDone }) {
     try {
       const clean = name.trim().replace(/\s+/g, ' ')
       if (item) await renameGenre(item.id, clean)
-      else await addGenre({ name: clean, parent: dialog.parent })
-      onDone(item ? `Renamed to “${clean}”` : `${what === 'genre' ? 'Genre' : 'Category'} “${clean}” added`, item ? undefined : 'Staff can pick it now.')
+      else await addGenre({ name: clean, parent: dialog.parent, language: what === 'language' })
+      onDone(item ? `Renamed to “${clean}”` : `${what[0].toUpperCase()}${what.slice(1)} “${clean}” added`, item ? undefined : 'Staff can pick it now.')
       onClose()
     } catch (x) {
       setErr(x.message)
@@ -218,7 +241,15 @@ function GenreForm({ dialog, what, onClose, onDone }) {
     <form onSubmit={submit} className="form-stack">
       {dialog.parentName && item && <p className="field__hint">Category of {dialog.parentName}</p>}
       <Field label="Name" htmlFor="genre-name" error={err} hint={locked || (item ? undefined : 'Spelled as it should show on Shopify. No commas.')}>
-        <Input id="genre-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} disabled={used} placeholder={what === 'genre' ? 'e.g. Poetry' : 'e.g. Fantasy'} data-autofocus />
+        <Input
+          id="genre-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={what === 'language' ? 20 : 40}
+          disabled={used}
+          placeholder={{ genre: 'e.g. Poetry', category: 'e.g. Fantasy', language: 'e.g. German' }[what]}
+          data-autofocus
+        />
       </Field>
       {item && (
         <dl className="kv kv--inline">

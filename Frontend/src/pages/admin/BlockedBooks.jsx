@@ -210,7 +210,7 @@ function AddForm({ onClose, onSaved }) {
             <BookCover title={title || 'Untitled'} author={author} isbn={found.isbn} photo={found.coverUrl || null} size="md" />
             <div className="blocked-preview__info">
               {found.manual ? (
-                <p className="field__hint">No record for this ISBN in Google Books or Open Library. You can still block it — add a title so it’s easy to find.</p>
+                <p className="field__hint">No record for this ISBN in ISBNdb, Google Books or Open Library. You can still block it — add a title so it’s easy to find.</p>
               ) : (
                 <>
                   <strong>{found.title}</strong>

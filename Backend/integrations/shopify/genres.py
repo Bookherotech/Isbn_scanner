@@ -1,7 +1,8 @@
 """The store's genres (with their sub-categories) for the dropdowns, and a scanned book's genre.
 
 The genres and sub-categories are the ones in inventory.constants.GENRE_TREE (Shopify cannot tell a main genre tag
-from a sub or discount tag), plus the ones admins added on the Genres page (inventory.models.Genre). Shopify gives the spelling: when the store already has a tag that matches a name
+from a sub or discount tag), and the languages in LANGUAGES, plus the ones admins added on the Genres page
+(inventory.models.Genre). Shopify gives the spelling: when the store already has a tag that matches a name
 (ignoring case, "-" vs " ", a plural "s", "Age"/"Ages"; "Sci-Fi / Science Fiction" also matches "Sci-Fi" or
 "Science Fiction"), the store's text is used, so what BookHero sends matches the collections. Every name is offered,
 also one no product carries yet. Without Shopify (not configured, unreachable) the default spelling is used.
@@ -80,7 +81,7 @@ def _spelling(name, store):
 def genre_tree():
     """{default genre name: [default category names]}: GENRE_TREE, then the genres and categories admins added."""
     tree = {genre: list(subs) for genre, subs in GENRE_TREE.items()}
-    added = list(Genre.objects.values_list('parent', 'name'))
+    added = list(Genre.objects.filter(is_language=False).values_list('parent', 'name'))
     for parent, name in added:
         if not parent:
             tree.setdefault(name, [])
@@ -88,6 +89,12 @@ def genre_tree():
         if parent and parent in tree and name not in tree[parent]:
             tree[parent].append(name)
     return tree
+
+
+def language_list():
+    """The default language names: LANGUAGES, then the languages admins added."""
+    added = Genre.objects.filter(is_language=True).values_list('name', flat=True)
+    return [*LANGUAGES, *(name for name in added if name not in LANGUAGES)]
 
 
 def store_tags():
@@ -113,13 +120,15 @@ def _lists():
         return cached
     store, source = store_tags()
     tree = genre_tree()
+    languages = language_list()
     cached = {
         'lists': {
             'genres': [{'name': _spelling(g, store), 'subs': [_spelling(s, store) for s in subs]} for g, subs in tree.items()],
-            'languages': [_spelling(lang, store) for lang in LANGUAGES],
+            'languages': [_spelling(lang, store) for lang in languages],
             'source': source,
         },
         'tree': tree,
+        'languages': languages,
     }
     cache.set(LISTS_CACHE_KEY, cached, LISTS_CACHE_SECONDS)
     return cached
@@ -128,7 +137,7 @@ def _lists():
 def store_genres():
     """{'genres': [{'name', 'subs': [...]}], 'languages': [...], 'source': 'shopify' | 'default'} (cached).
 
-    Same order as genre_tree() / LANGUAGES, so position i is always the i-th default name.
+    Same order as genre_tree() / language_list(), so position i is always the i-th default name.
     """
     return _lists()['lists']
 
@@ -182,7 +191,7 @@ def canonical_subgenres(genre, values):
 
 def canonical_language(value):
     _, languages, _ = _tree()
-    return _find(value, languages, list(LANGUAGES))
+    return _find(value, languages, _lists()['languages'])
 
 
 def shopify_genre_of(isbn13):
