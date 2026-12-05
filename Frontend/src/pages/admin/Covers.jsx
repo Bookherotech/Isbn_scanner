@@ -11,7 +11,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, ErrorState } from '../../components/ui/Feedback'
 import { ShelfTag, StatusChip } from '../../components/ui/Status'
 import { BookCell, BookCover } from '../../components/books/BookCover'
-import { Person } from '../../components/inventory/Filters'
+import { Person, ShelfFilter } from '../../components/inventory/Filters'
 import { cn, formatDateTime } from '../../utils/format'
 
 /** Already in the Shopify store: on Shopify itself, or waiting behind units that are. */
@@ -35,6 +35,7 @@ export default function Covers() {
   const { toast } = useToast()
   const [tab, setTab] = useState('check') // check = new books waiting here before Pending / Waiting list; day = all scans of a day
   const [day, setDay] = useState('') // '' = today in store time; the server answers with the date it used
+  const [shelf, setShelf] = useState('') // '' = all shelves
   const { data, loading, error, reload, refreshing } = useQuery(() => getCoverBooks({ tab, date: day }), [tab, day])
   const [busyId, setBusyId] = useState(null)
   const [sending, setSending] = useState(null) // 'all' | book id
@@ -42,7 +43,8 @@ export default function Covers() {
   const depth = useRef(0)
   const shown = data?.date || day
   const today = data?.today
-  const rows = data?.tab === tab ? data.rows : [] // not the other tab's rows while switching
+  const all = data?.tab === tab ? data.rows : [] // not the other tab's rows while switching
+  const rows = shelf ? all.filter((b) => b.shelfId === shelf) : all // everything below (send all, drops, counts) works on these
   const dropped = rows.filter((b) => b.coverDroppedAt).length
   const phone = useMediaQuery('(max-width: 860px)') // same breakpoint as DataTable's cards: icon-only buttons
   const narrow = useMediaQuery('(max-width: 1799px)') // the 10-column table needs a wide screen: below that, the compact rows
@@ -226,7 +228,7 @@ export default function Covers() {
           tab === 'check' &&
           rows.length > 0 && (
             <Button variant="primary" iconRight={ArrowRight} loading={sending === 'all'} disabled={!!sending || !!busyId} onClick={() => send(rows.map((b) => b.id), 'all')}>
-              Send all on ({rows.length})
+              Send all on{shelf ? ` · ${shelf}` : ''} ({rows.length})
             </Button>
           )
         }
@@ -248,6 +250,7 @@ export default function Covers() {
             <IconButton icon={ChevronRight} label="Next day" disabled={!shown || !today || shown >= today} onClick={() => setDay(shiftDay(shown, 1))} />
           </>
         )}
+        <ShelfFilter value={shelf} onChange={setShelf} />
         {data && (
           <span className="toolbar__note">
             {rows.length} {rows.length === 1 ? 'book' : 'books'} · <b className="covers__count is-dropped">{dropped} dropped</b> ·{' '}
@@ -275,9 +278,13 @@ export default function Covers() {
               caption="Books scanned on this day"
               empty={
                 tab === 'check' ? (
-                  <EmptyState title="All caught up">No new scans are waiting for a cover check.</EmptyState>
+                  shelf && all.length ? (
+                    <EmptyState title={`Nothing on ${shelf}`}>No books from this shelf here. Pick another shelf or All shelves.</EmptyState>
+                  ) : (
+                    <EmptyState title="All caught up">No new scans are waiting for a cover check.</EmptyState>
+                  )
                 ) : (
-                  <EmptyState title="No books scanned">Nothing was scanned on this day (rejected books are not listed).</EmptyState>
+                  <EmptyState title="No books scanned">{shelf ? `Nothing from ${shelf} was scanned on this day.` : 'Nothing was scanned on this day (rejected books are not listed).'}</EmptyState>
                 )
               }
             />
