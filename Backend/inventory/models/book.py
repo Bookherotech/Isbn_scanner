@@ -64,6 +64,7 @@ class Book(models.Model):
     # A new submission waits on the admin Covers page (a photo can be dropped on it) before it shows in Pending / Waiting list.
     cover_hold = models.BooleanField(default=False, db_index=True)
     cover_dropped_at = models.DateTimeField(null=True, blank=True)  # when an admin last dropped a photo on it (Covers page)
+    in_store = models.BooleanField(default=False)  # the Shopify store already had this book when staff submitted it (shown in Pending)
 
     # ---- Shopify and stock (set by the Admin / Shopify module) ----
     product_id = models.CharField(max_length=40, blank=True)  # Shopify product; shared by entries of the same book

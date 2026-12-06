@@ -5,7 +5,7 @@ import { approveItem, getFilterOptions, getGenres, getItem, listItems, refreshIs
 import { useQuery, useTicker } from '../../hooks/useStore'
 import { useToast } from '../../hooks/useToast'
 import { BookCover } from '../../components/books/BookCover'
-import { GenreFact, SourceBadge } from '../../components/books/BookBits'
+import { GenreFact, ShopifyMark, SourceBadge } from '../../components/books/BookBits'
 import { FlagReviewCard } from '../../components/books/FlagReview'
 import { Barcode } from '../../components/ui/Misc'
 import { Button } from '../../components/ui/Button'
@@ -226,7 +226,10 @@ function ReviewBody({ item }) {
             )}
           </PhotoDrop>
           <div className="review__ident">
-            <SourceBadge source={item.source} />
+            <span className="review__badges">
+              <SourceBadge source={item.source} />
+              {item.inStore && item.status === 'pending' && <ShopifyMark />}
+            </span>
             <h1 className="review__title">{values.title || item.title}</h1>
             <p className="review__author">by {values.author || item.author}</p>
             <dl className="review__facts">

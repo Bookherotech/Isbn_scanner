@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/Feedback'
 import { FlagChips, ShelfTag, StatusChip } from '../../components/ui/Status'
 import { BookCell } from '../../components/books/BookCover'
-import { SourceBadge } from '../../components/books/BookBits'
+import { ShopifyMark, SourceBadge } from '../../components/books/BookBits'
 import { Person, ShelfFilter, StaffFilter } from '../../components/inventory/Filters'
 import { formatDateTime, timeAgo } from '../../utils/format'
 import { ApproveAllDialog, RejectAllDialog } from './BulkReviewDialogs'
@@ -54,6 +54,7 @@ export default function Pending() {
       render: (r) => (
         <span className="cell-stack cell-stack--col">
           <StatusChip status="pending" size="sm" />
+          {r.inStore && <ShopifyMark />}
           {r.flagHold && <FlagChips flags={r.flags.filter((f) => f.mode === 'hold')} size="sm" max={1} />}
         </span>
       ),
