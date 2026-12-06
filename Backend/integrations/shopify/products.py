@@ -164,13 +164,18 @@ def shopify_listing(isbn):
     listed: there is an active or draft product (or any with units). match: what a new scan waits behind when there are
     units, else None; stored on the entry as its `match`, 'shopify': True marks it (see sync.release_shopify_waits).
     (False, None) when Shopify is not set up or not reachable: the scan is treated as a new book."""
+    return store_listing(isbn) or (False, None)
+
+
+def store_listing(isbn, timeout=SCAN_TIMEOUT_SECONDS):
+    """(listed, match) as in shopify_listing, or None when Shopify is not set up or could not be reached (unknown)."""
     if not is_configured():
-        return False, None
+        return None
     try:
-        copies = isbn_copies(isbn, timeout=SCAN_TIMEOUT_SECONDS)
+        copies = isbn_copies(isbn, timeout=timeout)
     except ShopifyError as error:
         logger.warning('Could not check the Shopify stock of %s: %s', isbn, error)
-        return False, None
+        return None
     stocked = [c for c in copies if c['available'] > 0]
     listed = bool(stocked) or any(c['status'] in ('ACTIVE', 'DRAFT') for c in copies)
     if not stocked:

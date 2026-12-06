@@ -65,6 +65,7 @@ class Book(models.Model):
     cover_hold = models.BooleanField(default=False, db_index=True)
     cover_dropped_at = models.DateTimeField(null=True, blank=True)  # when an admin last dropped a photo on it (Covers page)
     in_store = models.BooleanField(default=False)  # the Shopify store already had this book when staff submitted it (shown in Pending)
+    store_checked_at = models.DateTimeField(null=True, blank=True)  # when in_store was found out; None = not known (Shopify unreachable, or older entries)
 
     # ---- Shopify and stock (set by the Admin / Shopify module) ----
     product_id = models.CharField(max_length=40, blank=True)  # Shopify product; shared by entries of the same book

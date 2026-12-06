@@ -15,6 +15,7 @@ from book_admin.services import (
 )
 from book_admin.services import REJECTION_REASONS
 from book_admin.services.book_queries import parse_statuses
+from book_admin.services.store_check import check_store_soon
 from inventory.constants import BookStatus
 from inventory.models import Book
 
@@ -37,6 +38,11 @@ class BookListView(ListAPIView):
     def get_queryset(self):
         return filter_books(book_queryset(), self.request.query_params)
 
+    def paginate_queryset(self, queryset):
+        page = super().paginate_queryset(queryset)
+        check_store_soon(page or [])  # pending books not yet known to be on Shopify or not: asked in the background
+        return page
+
 
 class BookDetailView(APIView):
     """GET   /api/admin/books/<id>/ -> the book, its waiting entries, Shopify shelf history and duplicate check
@@ -51,6 +57,7 @@ class BookDetailView(APIView):
         book = with_open_waiting(book_queryset()).filter(pk=pk).first()
         if book is None:
             raise BookNotFound
+        check_store_soon([book])
         return Response(BookDetailSerializer(book, context={'request': request}).data)
 
     def patch(self, request, pk):

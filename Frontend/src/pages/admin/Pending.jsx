@@ -54,7 +54,7 @@ export default function Pending() {
       render: (r) => (
         <span className="cell-stack cell-stack--col">
           <StatusChip status="pending" size="sm" />
-          {r.inStore && <ShopifyMark />}
+          <ShopifyMark status={r.storeStatus} />
           {r.flagHold && <FlagChips flags={r.flags.filter((f) => f.mode === 'hold')} size="sm" max={1} />}
         </span>
       ),

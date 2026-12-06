@@ -1,17 +1,28 @@
-import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library, Store } from 'lucide-react'
+import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library, Sparkles, Store } from 'lucide-react'
 import { cn, SOURCE_LABEL } from '../../utils/format'
 import { normalizeAuthor, normalizeTitle } from '../../services/normalize'
 import { ShelfTag, StatusChip } from '../ui/Status'
 
 const SOURCE_ICON = { isbndb: Database, google: BookOpen, openlibrary: Library, manual: Keyboard }
 
-/** The Shopify store already has this book (it had it when staff submitted it): approving updates that product. */
-export function ShopifyMark({ className }) {
-  return (
-    <span className={cn('chip chip--sm chip--live', className)} title="Already in the Shopify store: approving updates that product instead of creating a new one">
-      <Store size={12} aria-hidden strokeWidth={2.3} /> On Shopify
-    </span>
-  )
+/**
+ * Whether the Shopify store already has this book (item.storeStatus): 'on' = approving updates that product,
+ * 'off' = approving creates a new product. Nothing while it is not known yet (being checked).
+ */
+export function ShopifyMark({ status, className }) {
+  if (status === 'on')
+    return (
+      <span className={cn('chip chip--sm chip--live', className)} title="Already in the Shopify store: approving updates that product instead of creating a new one">
+        <Store size={12} aria-hidden strokeWidth={2.3} /> On Shopify
+      </span>
+    )
+  if (status === 'off')
+    return (
+      <span className={cn('chip chip--sm chip--pending', className)} title="Not in the Shopify store: approving creates a new product">
+        <Sparkles size={12} aria-hidden strokeWidth={2.3} /> Not on Shopify
+      </span>
+    )
+  return null
 }
 
 export function SourceBadge({ source, fallback, className }) {
