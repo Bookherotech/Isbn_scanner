@@ -1,9 +1,18 @@
-import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library } from 'lucide-react'
+import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library, Store } from 'lucide-react'
 import { cn, SOURCE_LABEL } from '../../utils/format'
 import { normalizeAuthor, normalizeTitle } from '../../services/normalize'
 import { ShelfTag, StatusChip } from '../ui/Status'
 
 const SOURCE_ICON = { isbndb: Database, google: BookOpen, openlibrary: Library, manual: Keyboard }
+
+/** The Shopify store already has this book (it had it when staff submitted it): approving updates that product. */
+export function ShopifyMark({ className }) {
+  return (
+    <span className={cn('chip chip--sm chip--live', className)} title="Already in the Shopify store: approving updates that product instead of creating a new one">
+      <Store size={12} aria-hidden strokeWidth={2.3} /> On Shopify
+    </span>
+  )
+}
 
 export function SourceBadge({ source, fallback, className }) {
   const Icon = SOURCE_ICON[source] || Keyboard

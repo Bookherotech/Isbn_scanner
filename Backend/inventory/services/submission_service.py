@@ -99,6 +99,7 @@ def create_submission(*, user, shelf, isbn, title, author, publisher='', year=No
             in_store = shopify_listed or bool(shopify_match) or any(
                 b.status == BookStatus.LIVE or (b.status == BookStatus.OUT_OF_STOCK and b.sync_status != 'deleted') for b in dup.matches)
             book.cover_hold = not in_store
+            book.in_store = in_store  # the admin sees "On Shopify" in Pending
             if shopify_match and (primary is None or primary.status == BookStatus.OUT_OF_STOCK):
                 book.status = BookStatus.WAITING
                 book.match = shopify_match
