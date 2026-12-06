@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from book_admin.services.blocked_books import blocked_book
 from integrations.metadata import cached_metadata
-from integrations.shopify import refresh_copies, shopify_listing
+from integrations.shopify import refresh_copies, store_listing
 from inventory.constants import BookSource, BookStatus
 from inventory.services import DuplicateCheckBusy, create_submission, normalize_author, normalize_title
 from staff_api.exceptions import SubmissionBusy
@@ -68,17 +68,18 @@ class SubmissionListView(APIView):
             cover_url = (cached_metadata(data['isbn']) or {}).get('cover_url', '')  # from the lookup a moment ago
 
         blocked = blocked_book(data['isbn'])
-        shopify_listed, shopify_match = False, None
+        listing = None
         if not blocked:  # what the store has now decides where the entry goes (asked outside the submission's transaction)
             refresh_copies(data['title'], data['author'])
-            shopify_listed, shopify_match = shopify_listing(data['isbn'])
+            listing = store_listing(data['isbn'])  # None: Shopify could not be reached
+        shopify_listed, shopify_match = listing or (False, None)
         try:
             outcome = create_submission(
                 user=request.user, shelf=data['shelf_id'], isbn=data['isbn'], title=data['title'], author=data['author'],
                 publisher=data['publisher'], year=data['year'], pages=data['pages'], format=data['format'], dimensions=data['dimensions'], price=data['price'], source=data['source'],
                 subjects=data['subjects'], fetched=data['fetched'], cover_url=cover_url, cover_photo=data['cover_photo'], description=data['description'],
                 genre=data['genre'], subgenres=data['subgenres'], language=data['language'],
-                quantity=data['quantity'], shopify_match=shopify_match, shopify_listed=shopify_listed, blocked=blocked,
+                quantity=data['quantity'], shopify_match=shopify_match, shopify_listed=shopify_listed, shopify_checked=listing is not None, blocked=blocked,
             )
         except DuplicateCheckBusy:
             raise SubmissionBusy from None

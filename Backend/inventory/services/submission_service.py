@@ -36,7 +36,7 @@ def _text(value):
 
 def create_submission(*, user, shelf, isbn, title, author, publisher='', year=None, pages=None, format='', dimensions='', price=None,  # noqa: A002 - the book's format
                       source=BookSource.MANUAL, subjects=None, fetched=None, cover_url='', cover_photo=None, description='', genre='', subgenres=None, language='', quantity,
-                      shopify_match=None, shopify_listed=False, blocked=None):
+                      shopify_match=None, shopify_listed=False, shopify_checked=False, blocked=None):
     """Save one submission and apply the duplicate rule, all in one transaction.
 
     Arguments are already validated (see staff_api SubmissionCreateSerializer).
@@ -44,6 +44,7 @@ def create_submission(*, user, shelf, isbn, title, author, publisher='', year=No
     `cover_photo`: a cleaned image file (see cover_photo.clean_cover_photo) or None.
     `shopify_listed`, `shopify_match`: integrations.shopify.shopify_listing(isbn), asked before (never inside the
     transaction): whether the store has a product for this ISBN, and the match to wait behind when it has units.
+    `shopify_checked`: the store answered that question (False when Shopify could not be reached: in_store stays unknown).
     `blocked`: the admin's BlockedBook for this ISBN, if any: the entry is saved as auto-rejected (its reason as the note).
     A book that is new to the store (or whose product was deleted) starts on the admin Covers page (cover_hold): it joins
     Pending / Waiting list once the admin sends it on. A book the store already has skips Covers:
@@ -99,7 +100,8 @@ def create_submission(*, user, shelf, isbn, title, author, publisher='', year=No
             in_store = shopify_listed or bool(shopify_match) or any(
                 b.status == BookStatus.LIVE or (b.status == BookStatus.OUT_OF_STOCK and b.sync_status != 'deleted') for b in dup.matches)
             book.cover_hold = not in_store
-            book.in_store = in_store  # the admin sees "On Shopify" in Pending
+            book.in_store = in_store  # the admin sees "On Shopify" / "Not on Shopify" in Pending
+            book.store_checked_at = now if (in_store or shopify_checked) else None
             if shopify_match and (primary is None or primary.status == BookStatus.OUT_OF_STOCK):
                 book.status = BookStatus.WAITING
                 book.match = shopify_match

@@ -29,6 +29,7 @@ class BookSerializer(serializers.ModelSerializer):
     ready = serializers.SerializerMethodField()
     linked = serializers.SerializerMethodField()
     in_store = serializers.SerializerMethodField()
+    store_status = serializers.SerializerMethodField()
     submitted_by_name = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
     rejected_by_name = serializers.SerializerMethodField()
@@ -42,7 +43,7 @@ class BookSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'isbn', 'title', 'author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'price', 'source', 'subjects', 'genre', 'subgenres', 'language', 'description', 'cover_url', 'cover_photo_url', 'has_photo',
             'fetched', 'edited_fields', 'missing_fields', 'shelf_id', 'previous_shelf_id', 'quantity', 'stock', 'status', 'ready', 'linked', 'match',
-            'cover_hold', 'cover_dropped_at', 'in_store', 'submitted_by', 'submitted_by_name', 'submitted_at', 'approved_by', 'approved_by_name', 'approved_at',
+            'cover_hold', 'cover_dropped_at', 'in_store', 'store_status', 'submitted_by', 'submitted_by_name', 'submitted_at', 'approved_by', 'approved_by_name', 'approved_at',
             'rejected_by', 'rejected_by_name', 'rejected_at', 'auto_rejected', 'reject_reason', 'reject_note',
             'waiting_ready_at', 'product_id', 'sync_status', 'last_sync_at', 'sync_error',
             'stock_out_at', 'closed_at', 'closed_reason', 'flags', 'flag_hold', 'flag_reviewed_at', 'flag_reviewed_by_name', 'flag_note',
@@ -71,6 +72,13 @@ class BookSerializer(serializers.ModelSerializer):
         linked = book.linked_item
         return bool(book.in_store or book.product_id or (book.match or {}).get('shopify')
                     or (linked is not None and linked.product_id and linked.sync_status != 'deleted'))
+
+    def get_store_status(self, book):
+        """'on': the Shopify store has this book (see get_in_store) · 'off': it had none when last asked · '': not known
+        yet (older entries are asked in the background, see book_admin.services.store_check)."""
+        if self.get_in_store(book):
+            return 'on'
+        return 'off' if book.store_checked_at else ''
 
     def get_linked(self, book):
         linked = book.linked_item

@@ -228,7 +228,7 @@ function ReviewBody({ item }) {
           <div className="review__ident">
             <span className="review__badges">
               <SourceBadge source={item.source} />
-              {item.inStore && item.status === 'pending' && <ShopifyMark />}
+              {item.status === 'pending' && <ShopifyMark status={item.storeStatus} />}
             </span>
             <h1 className="review__title">{values.title || item.title}</h1>
             <p className="review__author">by {values.author || item.author}</p>

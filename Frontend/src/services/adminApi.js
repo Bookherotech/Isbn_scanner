@@ -92,6 +92,7 @@ function mapItem(r) {
     hasPhoto: Boolean(r.has_photo), // a photo taken by staff or set by an admin (not the provider cover)
     coverDroppedAt: ms(r.cover_dropped_at), // when an admin dropped a photo on it (Covers page)
     inStore: Boolean(r.in_store), // the Shopify store already has this book: approving updates its product
+    storeStatus: r.store_status || '', // 'on' | 'off' (not in the Shopify store) | '' (not known yet: being checked)
     coverHold: Boolean(r.cover_hold), // a new book still on the Covers page (not in Pending / Waiting list yet)
     fetched: r.fetched,
     editedFields: r.edited_fields,
