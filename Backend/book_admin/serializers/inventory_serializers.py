@@ -28,6 +28,7 @@ class BookSerializer(serializers.ModelSerializer):
     previous_shelf_id = serializers.CharField(source='previous_shelf.code', read_only=True, allow_null=True)
     ready = serializers.SerializerMethodField()
     linked = serializers.SerializerMethodField()
+    in_store = serializers.SerializerMethodField()
     submitted_by_name = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
     rejected_by_name = serializers.SerializerMethodField()
@@ -41,7 +42,7 @@ class BookSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'isbn', 'title', 'author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'price', 'source', 'subjects', 'genre', 'subgenres', 'language', 'description', 'cover_url', 'cover_photo_url', 'has_photo',
             'fetched', 'edited_fields', 'missing_fields', 'shelf_id', 'previous_shelf_id', 'quantity', 'stock', 'status', 'ready', 'linked', 'match',
-            'cover_hold', 'cover_dropped_at', 'submitted_by', 'submitted_by_name', 'submitted_at', 'approved_by', 'approved_by_name', 'approved_at',
+            'cover_hold', 'cover_dropped_at', 'in_store', 'submitted_by', 'submitted_by_name', 'submitted_at', 'approved_by', 'approved_by_name', 'approved_at',
             'rejected_by', 'rejected_by_name', 'rejected_at', 'auto_rejected', 'reject_reason', 'reject_note',
             'waiting_ready_at', 'product_id', 'sync_status', 'last_sync_at', 'sync_error',
             'stock_out_at', 'closed_at', 'closed_reason', 'flags', 'flag_hold', 'flag_reviewed_at', 'flag_reviewed_by_name', 'flag_note',
@@ -63,6 +64,13 @@ class BookSerializer(serializers.ModelSerializer):
     def get_ready(self, book):
         """A waiting-list entry is ready once the entry it waits behind has sold out."""
         return book.status == 'waiting' and book.linked_item is not None and book.linked_item.status == 'out_of_stock'
+
+    def get_in_store(self, book):
+        """The Shopify store already has this book: it had it when staff submitted it, the entry has a product, or it
+        replaces an entry whose product is still in the store (approving updates that product instead of creating one)."""
+        linked = book.linked_item
+        return bool(book.in_store or book.product_id or (book.match or {}).get('shopify')
+                    or (linked is not None and linked.product_id and linked.sync_status != 'deleted'))
 
     def get_linked(self, book):
         linked = book.linked_item
