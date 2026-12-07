@@ -2,7 +2,7 @@
 
 from integrations.metadata.exceptions import ProviderError
 from integrations.metadata.http import get_json
-from integrations.metadata.parsing import clean_subjects, dimensions_mm, https, positive_int, year_from
+from integrations.metadata.parsing import clean_description, clean_subjects, dimensions_mm, https, positive_int, year_from
 
 URL = 'https://www.googleapis.com/books/v1/volumes'
 SOURCE = 'google'
@@ -19,7 +19,7 @@ def _details(info):
         'pages': positive_int(info.get('pageCount')),
         'subjects': clean_subjects(info.get('categories') or []),
         'cover_url': https((info.get('imageLinks') or {}).get('thumbnail')),
-        'description': str(info.get('description') or '').strip(),
+        'description': clean_description(info.get('description')),  # Google sends HTML
         'language': str(info.get('language') or '').strip(),  # ISO code, e.g. 'en', 'ar'
     }
 

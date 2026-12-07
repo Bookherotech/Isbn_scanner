@@ -14,7 +14,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from integrations.metadata import google_books, isbndb, open_library
 from integrations.metadata.exceptions import MetadataNotFound, MetadataUnavailable, ProviderError
-from integrations.metadata.parsing import guess_format, same_author, same_title
+from integrations.metadata.parsing import clean_description, guess_format, same_author, same_title
 
 logger = logging.getLogger(__name__)
 
@@ -283,10 +283,18 @@ def _saved(isbn13):
     return entry if isinstance(entry, dict) and 'record' in entry else None
 
 
+def _tidy(record):
+    """The record with its description as plain text: lookups saved before the providers' HTML was cleaned may have
+    tags in it."""
+    if record and record.get('description'):
+        return {**record, 'description': clean_description(record['description'])}
+    return record
+
+
 def cached_metadata(isbn13):
     """The saved lookup for this ISBN, or None (no external call)."""
     entry = _saved(isbn13)
-    return entry['record'] if entry else None
+    return _tidy(entry['record']) if entry else None
 
 
 def still_looking(record):
@@ -347,7 +355,7 @@ def lookup_isbn(isbn13, refresh=False):
         if entry:
             if time.time() - entry['fetched_at'] > STALE_SECONDS:
                 _refresh_in_background(isbn13)
-            return entry['record']
+            return _tidy(entry['record'])
     return _look_up_and_save(isbn13)
 
 
