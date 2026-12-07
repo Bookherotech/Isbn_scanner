@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 from integrations.metadata.exceptions import ProviderError
 from integrations.metadata.http import USER_AGENT
-from integrations.metadata.parsing import book_format, clean_subjects, dimensions_mm, https, positive_int, year_from
+from integrations.metadata.parsing import book_format, clean_description, clean_subjects, dimensions_mm, https, positive_int, year_from
 
 SOURCE = 'isbndb'
 _SUFFIXES = {'jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'phd', 'ph.d.', 'md', 'dr', 'dr.'}
@@ -73,7 +73,7 @@ def fetch(isbn13, *, api_key, base_url='https://api2.isbndb.com', timeout=5):
         'pages': positive_int(book.get('pages')),
         'subjects': clean_subjects(book.get('subjects') or []),
         'cover_url': https(book.get('image')),
-        'description': str(book.get('synopsis') or book.get('overview') or '').strip(),
+        'description': clean_description(book.get('synopsis') or book.get('overview')),  # ISBNdb sends HTML, often escaped
         'language': re.split(r'[_-]', str(book.get('language') or '').strip())[0],  # an ISO code ('en', 'ar'); 'en_US' -> 'en'
         'format': book_format(book.get('binding')),
         'dimensions': _dimensions(book),

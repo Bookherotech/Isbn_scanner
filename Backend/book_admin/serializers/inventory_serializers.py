@@ -7,6 +7,7 @@ from book_admin.services.flag_service import load_categories, match_flags, needs
 from book_admin.services.rejection_reasons import REJECTION_REASONS
 from book_admin.serializers.activity_serializers import ActivitySerializer
 from book_admin.utils import display_name
+from integrations.metadata.parsing import clean_description
 from integrations.shopify.genres import canonical_genre, canonical_language, canonical_subgenres
 from inventory.constants import ShelfStatus
 from inventory.models import Book, Shelf
@@ -49,6 +50,12 @@ class BookSerializer(serializers.ModelSerializer):
             'stock_out_at', 'closed_at', 'closed_reason', 'flags', 'flag_hold', 'flag_reviewed_at', 'flag_reviewed_by_name', 'flag_note',
         ]
         read_only_fields = fields
+
+    def to_representation(self, book):
+        data = super().to_representation(book)
+        if data.get('description'):
+            data['description'] = clean_description(data['description'])  # entries saved before descriptions were cleaned
+        return data
 
     def get_has_photo(self, book):
         """A photo taken by staff (or set by an admin), not our copy of the provider cover."""
@@ -225,6 +232,9 @@ class BookUpdateSerializer(serializers.Serializer):
 
     def validate_publisher(self, value):
         return value.strip()
+
+    def validate_description(self, value):
+        return clean_description(value)  # plain text: HTML would show as tags on Shopify
 
     def validate_isbn(self, value):
         isbn13 = to_isbn13(value)
