@@ -2,6 +2,7 @@ import re
 
 from rest_framework import serializers
 
+from integrations.metadata.parsing import clean_description
 from integrations.shopify.genres import canonical_genre, canonical_language, canonical_subgenres
 from inventory.constants import BookSource, ShelfStatus
 from inventory.models import Shelf
@@ -47,6 +48,9 @@ class SubmissionCreateSerializer(serializers.Serializer):
         min_value=1, max_value=MAX_QUANTITY,
         error_messages={'min_value': 'Quantity must be at least 1.', 'max_value': f'Quantity can be at most {MAX_QUANTITY}.'},
     )
+
+    def validate_description(self, value):
+        return clean_description(value)  # plain text: pasted or fetched HTML would show as tags on Shopify
 
     def validate_isbn(self, value):
         isbn13 = to_isbn13(value)

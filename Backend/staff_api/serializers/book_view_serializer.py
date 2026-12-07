@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from integrations.metadata.parsing import clean_description
+
 from inventory.models import Book
 
 
@@ -13,6 +15,12 @@ class BookViewSerializer(serializers.ModelSerializer):
         model = Book
         fields = ['id', 'isbn', 'title', 'author', 'publisher', 'year', 'pages', 'description', 'cover_url', 'cover_photo_url', 'shelf_id', 'quantity', 'stock', 'status']
         read_only_fields = fields
+
+    def to_representation(self, book):
+        data = super().to_representation(book)
+        if data.get('description'):
+            data['description'] = clean_description(data['description'])  # entries saved before descriptions were cleaned
+        return data
 
     def get_cover_photo_url(self, book):
         """Full URL of the staff photo, else our copy of the provider cover ('' when there is neither)."""

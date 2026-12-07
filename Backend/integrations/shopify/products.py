@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils.text import slugify
 
+from integrations.metadata.parsing import clean_description
 from integrations.shopify.client import graphql, is_configured, location_gid, put_file, raise_user_errors
 from integrations.shopify.exceptions import ProductGone, ShopifyError
 
@@ -30,7 +31,7 @@ def _description_html(book):
     """The description, then the details the store lists under it (Dimensions, Author, ISBN, Format, Pages; empty ones
     left out), as safe HTML: the text comes from outside sources and from staff. The details are one paragraph, a line
     each (<br>), so Shopify shows no blank gap between them."""
-    lines = [line.strip() for line in book.description.splitlines() if line.strip()]
+    lines = [line.strip() for line in clean_description(book.description).splitlines() if line.strip()]  # no tags: they would show as text
     paragraphs = [html.escape(line) for line in lines]
     details = [('Dimensions', book.dimensions), ('Author', book.author), ('ISBN', book.isbn), ('Format', book.format), ('Pages', book.pages)]
     details = [html.escape(f'{label}: {value}') for label, value in details if value]
@@ -426,7 +427,7 @@ mutation SetDescription($product: ProductUpdateInput!) {
 def set_description(product_gid_or_id, book):
     """Replace the product's description with the book's (its text, then Dimensions / Author / ISBN / Format / Pages).
     A book without description text leaves the product's own description as it is. A failure is logged, never raised."""
-    if not book.description.strip():
+    if not clean_description(book.description):
         return
     gid = product_gid_or_id if str(product_gid_or_id).startswith('gid://') else product_gid(product_gid_or_id)
     try:

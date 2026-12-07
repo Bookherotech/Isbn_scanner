@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from book_admin.services.flag_service import load_categories, match_flags, needs_review
+from integrations.metadata.parsing import clean_description
 from inventory.constants import BookStatus
 from inventory.models import Book
 
@@ -37,6 +38,12 @@ class SubmissionSerializer(serializers.ModelSerializer):
             'waiting_ready_at', 'stock_out_at', 'closed_at', 'flags', 'flag_hold',
         ]
         read_only_fields = fields
+
+    def to_representation(self, book):
+        data = super().to_representation(book)
+        if data.get('description'):
+            data['description'] = clean_description(data['description'])  # entries saved before descriptions were cleaned
+        return data
 
     def get_cover_photo_url(self, book):
         """Full URL of the staff photo, else our copy of the provider cover ('' when there is neither). Needs the request in the serializer context."""
