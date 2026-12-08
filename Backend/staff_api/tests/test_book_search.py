@@ -77,7 +77,7 @@ class BookSearchApiTests(StaffApiTestCase):
             response = self.client.get(self.url, {'title': ' Lessons in Chem ', 'author': 'Garmus'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, {'results': [{**found[0], 'genre': '', 'subgenres': [], 'language': '', 'genre_source': '', 'ages': []}]})
-        search.assert_called_once_with('Lessons in Chem', 'Garmus')
+        search.assert_called_once_with('Lessons in Chem', 'Garmus', deep=False)
 
     def test_title_too_short(self):
         with mock.patch(self.SEARCH) as search:
