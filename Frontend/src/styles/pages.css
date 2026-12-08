@@ -419,6 +419,8 @@
    Review (admin)
    ========================================================================= */
 .review__nav { display: flex; justify-content: space-between; margin-bottom: 14px; }
+.review__steps { display: inline-flex; align-items: center; gap: 14px; }
+.review__pos { font-size: 13px; color: var(--muted); }
 .review__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 470px); gap: 24px; align-items: start; }
 .review__book { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 26px; align-content: start; }
 .review__cover { grid-row: span 1; padding: 6px 0 0; width: min-content; } /* as wide as the cover: the photo buttons wrap under it, never push the details aside */

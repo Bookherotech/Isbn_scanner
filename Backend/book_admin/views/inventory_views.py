@@ -44,6 +44,34 @@ class BookListView(ListAPIView):
         return page
 
 
+class BookNeighborsView(APIView):
+    """GET /api/admin/books/neighbors/?around=<id>&<the list's filters, as for books/> -> {prev, next, position, total}
+
+    The books before and after <id> in a list with those filters and sort (e.g. Pending as the admin sees it), for the
+    Previous / Next buttons on the review page. When <id> is not in the list (approved meanwhile, or opened from
+    elsewhere), next is the list's first book and prev is null; position is then null.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        around = request.query_params.get('around', '')
+        if not around.isdigit():
+            raise ValidationError({'around': 'Must be a book id.'})
+        ids = list(filter_books(Book.objects.all(), request.query_params).values_list('id', flat=True))
+        around = int(around)
+        if around not in ids:
+            first = next((i for i in ids if i != around), None)
+            return Response({'prev': None, 'next': first, 'position': None, 'total': len(ids)})
+        index = ids.index(around)
+        return Response({
+            'prev': ids[index - 1] if index > 0 else None,
+            'next': ids[index + 1] if index + 1 < len(ids) else None,
+            'position': index + 1,
+            'total': len(ids),
+        })
+
+
 class BookDetailView(APIView):
     """GET   /api/admin/books/<id>/ -> the book, its waiting entries, Shopify shelf history and duplicate check
     PATCH /api/admin/books/<id>/ {title?, author?, publisher?, year?, pages?, shelf_id?, quantity?}  (pending / waiting only)
