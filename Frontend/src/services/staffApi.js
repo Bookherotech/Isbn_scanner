@@ -245,6 +245,12 @@ export async function getSubmission(id) {
   return mapItem(await call(`/api/staff/submissions/${encodeURIComponent(id)}/`))
 }
 
+/** DELETE /api/staff/submissions/<id>/ -> your own pending / waiting submission (scanned by mistake) is removed:
+ * the admin never reviews it or sets its cover. 409 once an admin reviewed it. */
+export async function deleteSubmission(id) {
+  await call(`/api/staff/submissions/${encodeURIComponent(id)}/`, { method: 'DELETE' })
+}
+
 /** GET /api/staff/books/<id>/ -> a read-only approved book, which may be another staff member's. */
 export async function getBook(id) {
   const b = await call(`/api/staff/books/${encodeURIComponent(id)}/`)

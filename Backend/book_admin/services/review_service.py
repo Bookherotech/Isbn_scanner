@@ -235,6 +235,47 @@ def _reject(book_id, admin, reason, note):
     return book
 
 
+def delete_submission(book_id, user):
+    """A staff member takes back their own pending / waiting submission (a book scanned by mistake): the entry is
+    removed, so it never reaches the admin's review, Waiting list or Covers page. Entries waiting behind it are checked
+    again, as after a rejection. Reviewed entries (live, rejected...) cannot be deleted."""
+    current = Book.objects.filter(pk=book_id, submitted_by=user).only('duplicate_key').first()
+    if current is None:
+        raise BookNotFound
+    try:
+        with duplicate_key_lock(current.duplicate_key), transaction.atomic():
+            book = _locked(book_id)
+            if book.submitted_by_id != user.id:
+                raise BookNotFound
+            if book.status not in (BookStatus.PENDING, BookStatus.WAITING):
+                raise InvalidState('Only pending or waiting submissions can be deleted: an admin already reviewed this one.')
+            book.status = BookStatus.CLOSED  # out of the duplicate check while the entries behind it are checked again
+            book.save(update_fields=['status'])
+            _recheck_waiters(book, f'Shelf {book.shelf.code} submission deleted')
+            sold_out = Book.objects.select_for_update().filter(pk=book.linked_item_id, status=BookStatus.OUT_OF_STOCK).first() if book.linked_item_id else None
+            if sold_out is not None:
+                promote_waiting(sold_out)  # it was the restock of a sold-out copy: the next entry waiting takes its place
+            log_activity(action='Submission deleted', kind=ActivityLog.Kind.SUBMISSION, target=quoted(book), actor=user, result=ActivityLog.Result.INFO,
+                         detail=f'Scanned by mistake · shelf {book.shelf.code} · qty {book.quantity} · ISBN {book.isbn}')
+            Notification.objects.filter(book=book).delete()  # admin alerts about this entry would point at nothing
+            photo = book.cover_photo.name
+            book.delete()
+            if photo:
+                transaction.on_commit(lambda: _delete_photo(photo))
+    except DuplicateCheckBusy:
+        raise ReviewBusy from None
+
+
+def _delete_photo(name):
+    """The staff photo of a deleted submission, unless another entry uses the same file."""
+    if Book.objects.filter(cover_photo=name).exists():
+        return
+    try:
+        Book._meta.get_field('cover_photo').storage.delete(name)
+    except OSError:
+        logger.warning('Could not delete the photo %s of a deleted submission', name)
+
+
 def _replace_sold_out(entry, sold_out, admin, now):
     """`entry` is going live in place of `sold_out`: that one closes, `entry` takes over its Shopify product (a deleted
     one is replaced on the next push) and the entries waiting behind it now wait behind `entry`. The caller saves `entry`."""
