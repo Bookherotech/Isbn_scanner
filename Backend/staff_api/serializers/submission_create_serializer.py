@@ -43,7 +43,7 @@ class SubmissionCreateSerializer(serializers.Serializer):
     fetched = serializers.DictField(required=False, allow_null=True, default=None)
     # A cover photo taken by staff, as a data URL ('data:image/jpeg;base64,...'); re-encoded on the server.
     cover_photo = serializers.CharField(required=False, allow_blank=True, default='', trim_whitespace=True)
-    shelf_id = serializers.CharField(max_length=10, error_messages={'blank': 'Choose the shelf this book is on.', 'required': 'Choose the shelf this book is on.'})
+    shelf_id = serializers.CharField(max_length=50, error_messages={'blank': 'Choose the shelf this book is on.', 'required': 'Choose the shelf this book is on.'})
     quantity = serializers.IntegerField(
         min_value=1, max_value=MAX_QUANTITY,
         error_messages={'min_value': 'Quantity must be at least 1.', 'max_value': f'Quantity can be at most {MAX_QUANTITY}.'},
