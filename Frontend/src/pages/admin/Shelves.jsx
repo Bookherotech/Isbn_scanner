@@ -231,7 +231,7 @@ function ShelfForm({ shelf, isNew, onClose, onSaved, onToggle, onDelete }) {
   return (
     <form onSubmit={submit} className="form-stack">
       <Field label="Shelf number" htmlFor="shelf-code" error={err} hint={isNew ? 'e.g. A13, A-13, B9' : undefined}>
-        <Input id="shelf-code" mono value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} disabled={!isNew} placeholder="A-13" maxLength={4} data-autofocus />
+        <Input id="shelf-code" mono value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} disabled={!isNew} placeholder="A-13" data-autofocus />
       </Field>
       <Field label="Note" optional htmlFor="shelf-note" hint="Visible to admins only.">
         <Textarea id="shelf-note" className="textarea--scroll" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Bottom row, near packing desk" />

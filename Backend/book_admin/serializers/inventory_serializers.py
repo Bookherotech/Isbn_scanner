@@ -219,7 +219,7 @@ class BookUpdateSerializer(serializers.Serializer):
     genre = serializers.CharField(max_length=40, allow_blank=True)
     language = serializers.CharField(max_length=20, allow_blank=True)
     subgenres = serializers.ListField(child=serializers.CharField(max_length=60), max_length=30)
-    shelf_id = serializers.CharField(max_length=10)
+    shelf_id = serializers.CharField(max_length=50)
     quantity = serializers.IntegerField(
         min_value=1, max_value=MAX_QUANTITY,
         error_messages={'min_value': 'Quantity must be at least 1.', 'max_value': f'Quantity can be at most {MAX_QUANTITY}.'},

@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from inventory.constants import ShelfStatus
 from inventory.models import Shelf
-from inventory.models.shelf import validate_shelf_code
+from inventory.models.shelf import SHELF_CODE_MAX_LENGTH, validate_shelf_code
 
 
 class ShelfSerializer(serializers.ModelSerializer):
@@ -29,7 +29,7 @@ class ShelfSerializer(serializers.ModelSerializer):
 class ShelfWriteSerializer(serializers.Serializer):
     """POST /shelves/ {code, note?, status?} and PATCH /shelves/<code>/ {note?, status?}. The code never changes once created."""
 
-    code = serializers.CharField(max_length=4, required=False)
+    code = serializers.CharField(max_length=SHELF_CODE_MAX_LENGTH, required=False)
     note = serializers.CharField(required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=ShelfStatus.choices, required=False)
 
