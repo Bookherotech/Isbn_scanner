@@ -2,6 +2,7 @@ import re
 
 from rest_framework import serializers
 
+from integrations.metadata.covers import allowed_cover_url
 from integrations.metadata.parsing import clean_description
 from integrations.shopify.genres import canonical_genre, canonical_language, canonical_subgenres
 from inventory.constants import BookSource, ShelfStatus
@@ -43,6 +44,7 @@ class SubmissionCreateSerializer(serializers.Serializer):
     fetched = serializers.DictField(required=False, allow_null=True, default=None)
     # A cover photo taken by staff, as a data URL ('data:image/jpeg;base64,...'); re-encoded on the server.
     cover_photo = serializers.CharField(required=False, allow_blank=True, default='', trim_whitespace=True)
+    cover_url = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')  # source 'title': the picked search result's cover
     shelf_id = serializers.CharField(max_length=50, error_messages={'blank': 'Choose the shelf this book is on.', 'required': 'Choose the shelf this book is on.'})
     quantity = serializers.IntegerField(
         min_value=1, max_value=MAX_QUANTITY,
@@ -116,6 +118,8 @@ class SubmissionCreateSerializer(serializers.Serializer):
         return clean
 
     def validate(self, attrs):
+        if attrs['source'] != BookSource.TITLE or not allowed_cover_url(attrs['cover_url']):
+            attrs['cover_url'] = ''  # an ISBN lookup's cover is taken from the saved lookup; any other host is never downloaded
         if attrs['source'] == BookSource.MANUAL:
             attrs['fetched'] = None  # typed by hand: nothing was fetched
             attrs['subjects'] = []

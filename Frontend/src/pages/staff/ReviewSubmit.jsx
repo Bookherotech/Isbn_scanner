@@ -38,6 +38,7 @@ export default function ReviewSubmit() {
                 ? { title: draft.meta.title, author: draft.meta.author, publisher: draft.meta.publisher, year: draft.meta.year, pages: draft.meta.pages, isbn: draft.originalIsbn || draft.isbn }
                 : null,
             photo: draft.photo || null,
+            coverUrl: !draft.manual && draft.meta?.source === 'title' ? draft.meta.coverUrl || '' : '',
             shelfId: draft.shelfId,
             quantity: draft.quantity,
           }),

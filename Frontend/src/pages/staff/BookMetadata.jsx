@@ -10,6 +10,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { isDraftEdited, useDraft } from '../../hooks/useDraft'
 import { useDebounce } from '../../hooks/useStore'
 import { FlowHeader, BottomBar } from '../../components/staff/StaffBits'
+import { TitleSearch } from '../../components/staff/TitleSearch'
 import { BookCover } from '../../components/books/BookCover'
 import { SourceBadge } from '../../components/books/BookBits'
 import { Barcode } from '../../components/ui/Misc'
@@ -28,6 +29,7 @@ const pickValues = (m) => ({ ...Object.fromEntries(FIELDS.map((k) => [k, m?.[k] 
 const isEmpty = (v) => String(v ?? '').trim() === ''
 const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
 const MIN_SEARCH = 3 // letters of the title before Google matches are looked up
+const DETAIL_KEYS = ['title', 'author', 'publisher', 'year', 'pages']
 const LATE_FIELDS = ['author', 'publisher', 'year', 'pages', 'format', 'dimensions', 'description']
 const LATE_EVERY_MS = 1500 // while a slow book source is still waited for on the server (meta.pending)
 const LATE_FOR_MS = 25000
@@ -76,6 +78,7 @@ export default function BookMetadata() {
   const [descriptionChecked, setDescriptionChecked] = useState(preset?.descriptionChecked ?? null) // the ISBN already asked about: a box staff cleared stays empty
   const [loadingDescription, setLoadingDescription] = useState(false)
   const [titleTouched, setTitleTouched] = useState(false) // title matches are offered once staff go to the title box
+  const [searching, setSearching] = useState(false) // the "Search by title" screen (the ISBN found nothing, or the wrong book)
 
   // Cover photo taken by staff (JPEG data URL), and the ISBN box (editable like the other fields).
   const [photo, setPhoto] = useState(preset?.photo ?? null)
@@ -203,9 +206,47 @@ export default function BookMetadata() {
   }
 
   const goManual = () => {
+    setSearching(false)
     setManual(true)
     setMeta(null)
     setValues((v) => ({ ...EMPTY, price: v.price })) // a typed price is kept
+    setState({ status: 'ready' })
+  }
+
+  // A book picked in "Search by title" becomes the fetched details (source 'title'), like an ISBN lookup: staff changes
+  // show as Edited, and the admin sees "From title search". The scanned ISBN is kept.
+  const pickFromSearch = (r) => {
+    const m = {
+      isbn,
+      title: r.title,
+      author: r.author,
+      publisher: r.publisher,
+      year: r.year,
+      pages: r.pages,
+      format: r.format,
+      dimensions: r.dimensions,
+      subjects: r.subjects,
+      genre: r.genre,
+      subgenres: r.subgenres,
+      ages: r.ages,
+      language: r.language,
+      genreSource: r.genre || r.language ? 'guess' : '',
+      description: r.description,
+      coverUrl: r.coverUrl,
+      source: 'title',
+      foundVia: r.source, // the provider that listed it
+      editionIsbn: r.editionIsbn,
+      noCover: true, // the cover is the picked book's, not one looked up by the scanned ISBN
+      missing: DETAIL_KEYS.filter((k) => isEmpty(r[k])),
+      filled: [],
+      pending: false,
+    }
+    setRecentIsbnTitle(user, isbn, m.title)
+    setMeta(m)
+    setValues((v) => ({ ...pickValues(m), price: v.price })) // a typed price is kept
+    setManual(false)
+    setDescriptionChecked(r.description ? isbn : null) // no description: the usual search by title runs for one
+    setSearching(false)
     setState({ status: 'ready' })
   }
 
@@ -339,9 +380,18 @@ export default function BookMetadata() {
 
   return (
     <div className="flow">
-      <FlowHeader title="Book details" step={1} onBack={() => navigate('/staff/scan')} />
+      <FlowHeader title="Book details" step={1} onBack={() => (searching ? setSearching(false) : navigate('/staff/scan'))} />
       <div className="flow__body">
-        {state.status === 'loading' && (
+        {searching && (
+          <TitleSearch
+            isbn={isbn}
+            initialTitle={manual || meta?.source === 'title' ? values.title : ''} // a wrongly found book's title is no help
+            initialAuthor={manual || meta?.source === 'title' ? values.author : ''}
+            onPick={pickFromSearch}
+            onManual={goManual}
+          />
+        )}
+        {!searching && state.status === 'loading' && (
           <div className="meta-skel" aria-busy="true" aria-label="Loading book information">
             <div className="meta-hero">
               <Skeleton w={96} h={144} r={4} />
@@ -362,7 +412,7 @@ export default function BookMetadata() {
           </div>
         )}
 
-        {state.status === 'error' && state.error.code === 'blocked' && (
+        {!searching && state.status === 'error' && state.error.code === 'blocked' && (
           <div className="flow-error" role="alert">
             <span className="flow-error__icon">
               <Ban size={26} />
@@ -386,7 +436,7 @@ export default function BookMetadata() {
           </div>
         )}
 
-        {state.status === 'error' && state.error.code !== 'blocked' && (
+        {!searching && state.status === 'error' && state.error.code !== 'blocked' && (
           <div className="flow-error" role="alert">
             <span className="flow-error__icon">{state.error.code === 'not_found' ? <SearchX size={26} /> : <ServerCrash size={26} />}</span>
             <h2>{state.error.code === 'not_found' ? 'ISBN not found' : 'Metadata service unavailable'}</h2>
@@ -394,10 +444,13 @@ export default function BookMetadata() {
             <p>{state.error.message}</p>
             <p className="muted">
               {state.error.code === 'not_found'
-                ? 'Check the number on the book, or enter the details yourself — the admin will review them.'
+                ? 'Check the number on the book, search for it by title, or enter the details yourself — the admin will review them.'
                 : 'This is usually temporary. Retry, or enter the details yourself.'}
             </p>
             <div className="flow-error__actions">
+              <Button variant={state.error.code === 'not_found' ? 'dark' : 'secondary'} size="lg" icon={Search} onClick={() => setSearching(true)}>
+                Search by title
+              </Button>
               {state.error.code !== 'not_found' && (
                 <Button variant="dark" size="lg" icon={RotateCcw} onClick={() => load(true)}>
                   Retry
@@ -410,11 +463,11 @@ export default function BookMetadata() {
           </div>
         )}
 
-        {state.status === 'ready' && (
+        {!searching && state.status === 'ready' && (
           <div className="meta">
             <div className="meta-hero">
               <PhotoDrop className="meta-hero__cover" onFile={takePhoto}>
-                <BookCover title={values.title || 'Untitled'} author={values.author} isbn={meta?.noCover ? null : isbn} photo={photo} size="lg" />
+                <BookCover title={values.title || 'Untitled'} author={values.author} isbn={meta?.noCover ? null : isbn} photo={photo || (meta?.source === 'title' ? meta.coverUrl || null : null)} size="lg" />
                 <Button as="label" size="sm" icon={Camera} className="meta-hero__photo-btn">
                   {photo || !manual ? 'Change photo' : 'Add photo'}
                   <input type="file" accept="image/*" onChange={choosePhoto} hidden />
@@ -440,16 +493,27 @@ export default function BookMetadata() {
                     {bookEdited && <EditedTag />}
                   </span>
                 )}
-                <p className="meta-hero__found">{manual ? 'Entered manually' : `Metadata found via ${SOURCE_LABEL[meta.source] || 'Open Library'}`}</p>
+                <p className="meta-hero__found">
+                  {manual ? 'Entered manually' : meta.source === 'title' ? `Picked by title from ${SOURCE_LABEL[meta.foundVia] || 'a book source'}` : `Metadata found via ${SOURCE_LABEL[meta.source] || 'Open Library'}`}
+                </p>
                 {!manual && meta.pending && (
                   <p className="meta-hero__late" role="status">
                     <RefreshCw size={12} className="spin" aria-hidden /> Still looking for more details…
                   </p>
                 )}
-                {!manual && (
+                {manual || meta.source === 'title' ? (
+                  <div className="meta-hero__refresh">
+                    <Button variant="ghost" size="sm" icon={Search} onClick={() => setSearching(true)}>
+                      {manual ? 'Search by title' : 'Search again'}
+                    </Button>
+                  </div>
+                ) : (
                   <div className="meta-hero__refresh">
                     <Button variant="ghost" size="sm" icon={RefreshCw} loading={refreshing} onClick={refreshDetails}>
                       Refresh details
+                    </Button>
+                    <Button variant="ghost" size="sm" icon={Search} onClick={() => setSearching(true)}>
+                      Wrong book? Search by title
                     </Button>
                     {refreshError && (
                       <span className="field__error" role="alert">
@@ -471,6 +535,15 @@ export default function BookMetadata() {
               </div>
             </div>
 
+            {!manual && meta.source === 'title' && (
+              <div className="callout callout--warn" role="note">
+                <CircleAlert size={17} aria-hidden />
+                <p>
+                  <strong>Picked by title: it may be another edition.</strong> Check the pages, format, year and cover against the book in your hand. The scanned ISBN {isbn} is kept
+                  {meta.editionIsbn && meta.editionIsbn !== isbn ? ` (the found edition's ISBN is ${meta.editionIsbn})` : ''}.
+                </p>
+              </div>
+            )}
             {!manual && filled.length > 0 && (
               <div className="callout callout--warn" role="note">
                 <CircleAlert size={17} aria-hidden />
@@ -485,7 +558,7 @@ export default function BookMetadata() {
                 <p>{manual ? 'Enter the book details from the cover. Title and author are required.' : meta.pending ? 'Some details are still being looked for: empty fields fill in by themselves. You can type them meanwhile.' : 'Some information couldn’t be found. Please complete the fields manually.'}</p>
               </div>
             )}
-            {!manual && missing.length === 0 && (
+            {!manual && missing.length === 0 && meta.source !== 'title' && (
               <div className="callout callout--note">
                 <PencilLine size={16} aria-hidden />
                 <p>Fetched details can be wrong. Check them against the book and correct any that are wrong.</p>
@@ -612,7 +685,7 @@ export default function BookMetadata() {
           </div>
         )}
       </div>
-      {state.status === 'ready' && (
+      {!searching && state.status === 'ready' && (
         <BottomBar>
           <Button variant="primary" size="xl" block iconRight={ArrowRight} onClick={proceed}>
             Continue

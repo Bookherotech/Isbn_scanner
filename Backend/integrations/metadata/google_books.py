@@ -81,7 +81,8 @@ def search(text, *, api_key='', timeout=5, limit=5):
         if key in seen:
             continue
         seen.add(key)
-        results.append(details)
+        ids = {i.get('type'): str(i.get('identifier') or '') for i in (item.get('volumeInfo') or {}).get('industryIdentifiers') or [] if isinstance(i, dict)}
+        results.append({**details, 'source': SOURCE, 'edition_isbn': ids.get('ISBN_13', '')})  # the ISBN is only a hint: usually another edition
         if len(results) == limit:
             break
     return results
