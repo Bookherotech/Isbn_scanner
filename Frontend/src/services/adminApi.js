@@ -199,6 +199,34 @@ export async function listItems({ statuses, q = '', shelf = '', staff = '', sour
   return { rows: res.results.map(mapItem), total: res.total, page: res.page, pages: res.pages, pageSize: res.page_size }
 }
 
+// The Pending list as the admin last saw it (search, filters, sort): the review page's Previous / Next follow it.
+const PENDING_VIEW = 'bookhero:pending-view'
+
+export function savePendingView(view) {
+  try {
+    sessionStorage.setItem(PENDING_VIEW, JSON.stringify(view))
+  } catch {
+    /* private mode: Previous / Next fall back to the default order */
+  }
+}
+
+function pendingView() {
+  try {
+    return JSON.parse(sessionStorage.getItem(PENDING_VIEW)) || {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * GET /api/admin/books/neighbors/?around=<id> + the Pending list's filters and sort -> { prev, next, position, total }:
+ * the pending books before and after this one, in the order the Pending page shows them.
+ */
+export async function getPendingNeighbors(id) {
+  const { q = '', shelf = '', staff = '', source = '', sort = 'oldest' } = pendingView()
+  return call(`/api/admin/books/neighbors/${query({ around: id, status: 'pending', hide_held: true, q, shelf, staff, source, sort })}`)
+}
+
 /** The reasons for rejecting a book (the Rejected page dropdown). */
 export async function getRejectionReasons() {
   return call('/api/admin/rejection-reasons/')

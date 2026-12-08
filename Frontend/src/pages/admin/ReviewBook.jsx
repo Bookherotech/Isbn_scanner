@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Flag, Hourglass, PencilLine, RefreshCw, Save, ShieldCheck, Store, Trash2, X } from 'lucide-react'
-import { approveItem, getFilterOptions, getGenres, getItem, listItems, refreshIsbnDetails, rejectItem, updateItem } from '../../services/adminApi'
+import { approveItem, getFilterOptions, getGenres, getItem, getPendingNeighbors, refreshIsbnDetails, rejectItem, updateItem } from '../../services/adminApi'
 import { useQuery, useTicker } from '../../hooks/useStore'
 import { useToast } from '../../hooks/useToast'
 import { BookCover } from '../../components/books/BookCover'
@@ -49,7 +49,8 @@ function ReviewBody({ item }) {
   const [conflict, setConflict] = useState(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [done, setDone] = useState(null)
-  const [nextId, setNextId] = useState(null)
+  const [around, setAround] = useState({ prev: null, next: null, position: null, total: 0 }) // in the Pending list's order
+  const nextId = around.next
   const stages = useStages()
   const [photo, setPhoto] = useState(null) // null = unchanged, '' = remove, a JPEG data URL = new photo
   const [photoError, setPhotoError] = useState('')
@@ -64,9 +65,17 @@ function ReviewBody({ item }) {
     setValues((s) => ({ ...s, [k]: v?.target ? v.target.value : v }))
   }
 
+  // Previous / Next follow the Pending list as the admin last saw it (search, filters, sort). Asked once per book:
+  // after an approve or reject the book leaves the list, and Next still goes to the one that came after it.
   useEffect(() => {
-    listItems({ statuses: ['pending'], hideHeld: true, sort: 'oldest', pageSize: 50 }).then((r) => setNextId(r.rows.find((x) => x.id !== item.id)?.id ?? null))
-  }, [item.id, done])
+    let alive = true
+    getPendingNeighbors(item.id)
+      .then((r) => alive && setAround(r))
+      .catch(() => {}) // no Previous / Next: the back link still works
+    return () => {
+      alive = false
+    }
+  }, [item.id])
 
   // "Refresh details": the book sources again (not the saved lookup). Fills only empty fields, and a category the
   // fetched data adds to the same genre; the admin then checks the highlighted fields and saves.
@@ -192,10 +201,24 @@ function ReviewBody({ item }) {
             <ArrowLeft size={16} aria-hidden /> Pending review
           </Link>
         )}
-        {nextId && !done && (
-          <Link to={`/admin/pending/${nextId}`} className="backlink">
-            Next pending <ArrowRight size={16} aria-hidden />
-          </Link>
+        {!done && (around.prev || nextId) && (
+          <span className="review__steps">
+            {around.prev && (
+              <Link to={`/admin/pending/${around.prev}`} className="backlink">
+                <ArrowLeft size={16} aria-hidden /> Previous
+              </Link>
+            )}
+            {around.position && (
+              <span className="review__pos num">
+                {around.position} of {around.total}
+              </span>
+            )}
+            {nextId && (
+              <Link to={`/admin/pending/${nextId}`} className="backlink">
+                {around.position ? 'Next' : 'Next pending'} <ArrowRight size={16} aria-hidden />
+              </Link>
+            )}
+          </span>
         )}
       </div>
 
@@ -283,7 +306,14 @@ function ReviewBody({ item }) {
               <ul className="review__edits">
                 {item.editedFields.map((k) => (
                   <li key={k}>
-                    <PencilLine size={13} aria-hidden /> Staff changed {LABEL[k]?.toLowerCase() ?? k}: <s>{String(item.fetched[k])}</s> → <strong>{String(item[k])}</strong>
+                    <PencilLine size={13} aria-hidden />{' '}
+                    {k === 'photo' ? (
+                      'Staff replaced the fetched cover with their own photo'
+                    ) : (
+                      <>
+                        Staff changed {LABEL[k]?.toLowerCase() ?? k}: <s>{String(item.fetched[k] ?? '') || 'empty'}</s> → <strong>{String(item[k] ?? '') || 'empty'}</strong>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, X } from 'lucide-react'
-import { listItems } from '../../services/adminApi'
+import { listItems, savePendingView } from '../../services/adminApi'
 import { useAutoRefresh, useDebounce, useQuery, useTicker } from '../../hooks/useStore'
 import { DataTable, Pagination } from '../../components/ui/Data'
 import { PageHeader } from '../../components/ui/Misc'
@@ -31,6 +31,7 @@ export default function Pending() {
   )
   useAutoRefresh(refresh)
   useTicker()
+  useEffect(() => savePendingView({ q: dq, shelf, staff, source, sort }), [dq, shelf, staff, source, sort]) // Previous / Next on the review page
   const filtered = dq || shelf || staff || source
   const total = data?.total ?? 0
   const filters = { q: dq, shelf, staff, source }
