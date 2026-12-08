@@ -158,11 +158,12 @@ export async function getDescription({ isbn, title = '', author = '' }) {
 }
 
 /**
- * GET /api/staff/book-search/?title=&author= -> [{ title, author, publisher, year, pages, coverUrl }]
- * Google Books matches for a typed title, for staff to pick from. Never contains an ISBN: the scanned one is kept.
+ * GET /api/staff/book-search/?title=&author=&deep= -> [{ title, author, publisher, year, pages, coverUrl, source, editionIsbn, ... }]
+ * Matches for a typed title, for staff to pick from: Google Books; `deep` (Search by title) asks ISBNdb too.
+ * `editionIsbn` is the found edition's ISBN, only a hint: the scanned ISBN is always kept.
  */
-export async function searchBooks({ title, author = '' }) {
-  const query = new URLSearchParams({ title, author })
+export async function searchBooks({ title, author = '', deep = false }) {
+  const query = new URLSearchParams({ title, author, ...(deep ? { deep: '1' } : {}) })
   const res = await call(`/api/staff/book-search/?${query}`)
   return res.results.map((r) => ({
     title: r.title,
@@ -175,7 +176,12 @@ export async function searchBooks({ title, author = '' }) {
     subgenres: r.subgenres || [],
     ages: r.ages || [],
     language: r.language || '',
-    coverUrl: r.cover_url,
+    format: r.format || '',
+    dimensions: r.dimensions || '',
+    subjects: r.subjects || [],
+    coverUrl: r.cover_url || '',
+    source: r.source || 'google', // the provider that listed it
+    editionIsbn: r.edition_isbn || '',
   }))
 }
 
@@ -220,6 +226,7 @@ export async function submitBook(draft) {
       language: draft.language || '',
       fetched: draft.fetched || null,
       cover_photo: draft.photo || '',
+      cover_url: draft.coverUrl || '', // source 'title': the picked book's cover
       shelf_id: draft.shelfId,
       quantity: Number(draft.quantity),
     },

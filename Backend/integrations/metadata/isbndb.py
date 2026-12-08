@@ -1,19 +1,22 @@
 """ISBNdb: https://isbndb.com/apidocs/v2 (paid; the key goes in the Authorization header).
 
-GET {ISBNDB_API_URL}/book/<isbn> -> {"book": {...}}; a book ISBNdb does not have is a 404. The base URL depends on the
-plan: https://api2.isbndb.com (Basic, 1 request a second), https://api.premium.isbndb.com, https://api.pro.isbndb.com.
+GET {ISBNDB_API_URL}/book/<isbn> -> {"book": {...}}; a book ISBNdb does not have is a 404.
+GET {ISBNDB_API_URL}/books/<title>?column=title -> {"total": n, "books": [...]} (a title search; 404 when nothing matches).
+The base URL depends on the plan: https://api2.isbndb.com (Basic, 1 request a second), https://api.premium.isbndb.com, https://api.pro.isbndb.com.
 """
 
 import json
 import re
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from integrations.metadata.exceptions import ProviderError
 from integrations.metadata.http import USER_AGENT
-from integrations.metadata.parsing import book_format, clean_description, clean_subjects, dimensions_mm, https, positive_int, year_from
+from integrations.metadata.parsing import book_format, clean_description, clean_subjects, dimensions_mm, https, positive_int, same_author, year_from
 
 SOURCE = 'isbndb'
+SEARCH_FETCH = 20  # books asked for in a title search; after filtering, `limit` are returned
 _SUFFIXES = {'jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'phd', 'ph.d.', 'md', 'dr', 'dr.'}
 
 
@@ -55,12 +58,8 @@ def _dimensions(book):
     return dimensions_mm(f'{values[0]} x {values[1]} x {values[2]} {units.pop()}')
 
 
-def fetch(isbn13, *, api_key, base_url='https://api2.isbndb.com', timeout=5):
-    """The record for an ISBN-13, or None when ISBNdb has none. Raises ProviderError on failure."""
-    data = _get(f'{base_url.rstrip("/")}/book/{isbn13}', api_key, timeout)
-    book = (data or {}).get('book') if isinstance(data, dict) else None
-    if not isinstance(book, dict):
-        return None
+def _record(book, isbn13=''):
+    """ISBNdb's book JSON -> our fields, or None without a title."""
     title = re.sub(r'\s+', ' ', str(book.get('title') or book.get('title_long') or '')).strip()
     if not title:
         return None
@@ -79,3 +78,37 @@ def fetch(isbn13, *, api_key, base_url='https://api2.isbndb.com', timeout=5):
         'dimensions': _dimensions(book),
         'source': SOURCE,
     }
+
+
+def fetch(isbn13, *, api_key, base_url='https://api2.isbndb.com', timeout=5):
+    """The record for an ISBN-13, or None when ISBNdb has none. Raises ProviderError on failure."""
+    data = _get(f'{base_url.rstrip("/")}/book/{isbn13}', api_key, timeout)
+    book = (data or {}).get('book') if isinstance(data, dict) else None
+    return _record(book, isbn13) if isinstance(book, dict) else None
+
+
+def search(title, author='', *, api_key, base_url='https://api2.isbndb.com', timeout=5, limit=5):
+    """Books whose title matches `title` (GET /books/<title>?column=title), for staff to choose from when the ISBN
+    found nothing. With an author, only books by that author are kept. Repeats of the same title / author / publisher /
+    year are removed. Each result keeps its own ISBN as 'edition_isbn' (only shown as a hint: it is usually another
+    edition, so the scanned ISBN is kept) and has no 'isbn'. Raises ProviderError on failure."""
+    query = quote(re.sub(r'\s+', ' ', title).strip(), safe='')
+    data = _get(f'{base_url.rstrip("/")}/books/{query}?page=1&pageSize={SEARCH_FETCH}&column=title', api_key, timeout)
+    books = (data or {}).get('books') if isinstance(data, dict) else None
+    results, seen = [], set()
+    for book in books or []:
+        if not isinstance(book, dict):
+            continue
+        record = _record(book)
+        if record is None or not record['author'] or (author and not same_author(record['author'], author)):
+            continue
+        key = (record['title'].lower(), record['author'].lower(), record['publisher'].lower(), record['year'])
+        if key in seen:
+            continue
+        seen.add(key)
+        record.pop('isbn')
+        record['edition_isbn'] = str(book.get('isbn13') or '').strip()
+        results.append(record)
+        if len(results) == limit:
+            break
+    return results

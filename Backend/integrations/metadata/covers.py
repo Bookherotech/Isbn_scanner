@@ -22,7 +22,8 @@ _OPEN_LIBRARY_SIZE = re.compile(r'-[SM](\.jpg)$', re.IGNORECASE)
 _POOL = ThreadPoolExecutor(max_workers=12, thread_name_prefix='cover')
 
 
-def _allowed(url):
+def allowed_cover_url(url):
+    """An https image on one of the providers' hosts (ALLOWED_HOSTS): the only cover URLs BookHero downloads."""
     parsed = urlparse(url)
     host = parsed.hostname or ''
     return parsed.scheme == 'https' and any(host == h or host.endswith(f'.{h}') for h in ALLOWED_HOSTS)
@@ -46,7 +47,7 @@ def cover_urls(isbn13, cover_url='', more=()):
     those themselves, then Open Library by ISBN (100 per 5 min per IP; only when no Open Library cover is known)."""
     urls = []
     for url in dict.fromkeys([cover_url, *more]):
-        if url and _allowed(url):
+        if url and allowed_cover_url(url):
             bigger = _larger(url)
             urls += [bigger, url] if bigger and bigger != url else [url]
     if re.fullmatch(r'\d{13}', isbn13 or '') and not any('openlibrary.org' in u for u in urls):

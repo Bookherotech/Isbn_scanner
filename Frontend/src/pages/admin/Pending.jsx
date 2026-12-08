@@ -100,6 +100,7 @@ export default function Pending() {
           <option value="google">Google Books</option>
           <option value="openlibrary">Open Library</option>
           <option value="manual">Manual entry</option>
+          <option value="title">Title search</option>
         </Select>
         <span className="toolbar__spacer" />
         <Select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">

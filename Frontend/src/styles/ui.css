@@ -1030,6 +1030,7 @@ dl .fact--wide { grid-column: 1 / -1; }
 .source--openlibrary { background: #efe8f6; color: #5c3f86; }
 .source--isbndb { background: var(--success-bg); color: var(--success); }
 .source--manual { background: var(--sunken); color: var(--ink-2); }
+.source--title { background: var(--warning-bg); color: var(--warning); }
 .source__note { font-weight: 500; opacity: 0.8; }
 
 .dupx { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--surface); font-size: 13px; }

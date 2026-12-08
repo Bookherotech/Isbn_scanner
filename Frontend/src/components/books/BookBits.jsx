@@ -1,9 +1,9 @@
-import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library, Sparkles, Store } from 'lucide-react'
+import { ArrowRight, BookOpen, Database, Equal, Keyboard, Library, Search, Sparkles, Store } from 'lucide-react'
 import { cn, SOURCE_LABEL } from '../../utils/format'
 import { normalizeAuthor, normalizeTitle } from '../../services/normalize'
 import { ShelfTag, StatusChip } from '../ui/Status'
 
-const SOURCE_ICON = { isbndb: Database, google: BookOpen, openlibrary: Library, manual: Keyboard }
+const SOURCE_ICON = { isbndb: Database, google: BookOpen, openlibrary: Library, manual: Keyboard, title: Search }
 
 /**
  * Whether the Shopify store already has this book (item.storeStatus): 'on' = approving updates that product,
@@ -30,7 +30,7 @@ export function SourceBadge({ source, fallback, className }) {
   return (
     <span className={cn('source', `source--${source}`, className)}>
       <Icon size={13} aria-hidden />
-      {source === 'manual' ? 'Manual entry' : `via ${SOURCE_LABEL[source] || source}`}
+      {source === 'manual' ? 'Manual entry' : source === 'title' ? 'From title search' : `via ${SOURCE_LABEL[source] || source}`}
       {fallback && <span className="source__note">· Google Books unavailable</span>}
     </span>
   )

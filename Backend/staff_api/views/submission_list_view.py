@@ -63,8 +63,8 @@ class SubmissionListView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        cover_url = ''
-        if data['source'] != BookSource.MANUAL:
+        cover_url = data['cover_url']  # source 'title': the cover of the book picked in the title search
+        if data['source'] not in (BookSource.MANUAL, BookSource.TITLE):
             cover_url = (cached_metadata(data['isbn']) or {}).get('cover_url', '')  # from the lookup a moment ago
 
         blocked = blocked_book(data['isbn'])
