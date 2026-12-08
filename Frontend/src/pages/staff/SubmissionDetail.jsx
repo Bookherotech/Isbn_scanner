@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getSubmission } from '../../services/staffApi'
+import { Trash2 } from 'lucide-react'
+import { deleteSubmission, getSubmission } from '../../services/staffApi'
 import { useQuery } from '../../hooks/useStore'
+import { useToast } from '../../hooks/useToast'
+import { Button } from '../../components/ui/Button'
+import { Modal } from '../../components/ui/Overlay'
 import { FlowHeader } from '../../components/staff/StaffBits'
 import { BookCover } from '../../components/books/BookCover'
 import { DuplicateExplainer, ShelfMove, SourceBadge } from '../../components/books/BookBits'
@@ -39,6 +43,25 @@ export default function SubmissionDetail() {
   const navigate = useNavigate()
   const { data: it, loading, error, reload } = useQuery(() => getSubmission(id), [id], { mock: false })
   const [showAll, setShowAll] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const { toast } = useToast()
+  const canDelete = it && (it.status === 'pending' || it.status === 'waiting') // not reviewed yet
+
+  async function remove() {
+    setBusy(true)
+    setDeleteError('')
+    try {
+      await deleteSubmission(it.id)
+      toast({ title: 'Submission deleted', description: `“${it.title}” will not go to the admin.` })
+      navigate('/staff/submissions', { replace: true })
+    } catch (err) {
+      setDeleteError(err.message)
+      setBusy(false)
+      reload() // an admin may have reviewed it meanwhile
+    }
+  }
 
   return (
     <div className="flow">
@@ -128,6 +151,16 @@ export default function SubmissionDetail() {
                     ))}
                   </ol>
                 </div>
+                {canDelete && (
+                  <div className="subdetail__card subdetail__delete">
+                    <p>
+                      <strong>Scanned by mistake?</strong> Delete it before an admin reviews it.
+                    </p>
+                    <Button variant="danger-ghost" size="sm" icon={Trash2} onClick={() => setConfirming(true)}>
+                      Delete submission
+                    </Button>
+                  </div>
+                )}
               </section>
             </div>
 
@@ -197,6 +230,26 @@ export default function SubmissionDetail() {
           </div>
         )}
       </div>
+
+      <Modal
+        open={confirming}
+        onClose={() => !busy && setConfirming(false)}
+        size="sm"
+        title={`Delete “${it?.title || ''}”?`}
+        description="It is removed from your submissions and does not go to the admin for review or a cover. This cannot be undone: scan it again if you need it."
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="danger" icon={Trash2} loading={busy} onClick={remove}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        {deleteError && <p className="field__error" role="alert">{deleteError}</p>}
+      </Modal>
     </div>
   )
 }

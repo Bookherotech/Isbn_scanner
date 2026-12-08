@@ -588,6 +588,9 @@
 .subdetail__more { justify-self: start; padding: 0; font-size: 13px; font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .subdetail__progress .timeline { padding-top: 2px; }
 .subdetail__progress .timeline__item:last-child { padding-bottom: 0; }
+.subdetail__delete { grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+.subdetail__delete p { margin: 0; font-size: 13px; color: var(--muted); }
+.subdetail__delete strong { color: var(--ink-2); }
 /* Two columns when the page has room (tablet, desk): book left, stock + progress right. A container query, so it
    follows the space the page really gets (desk sidebar, phone shell) rather than the screen width. */
 .flow__body:has(> .subdetail) { container-type: inline-size; }
