@@ -11,12 +11,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from book_admin.exceptions import BookNotFound, DuplicateSameShelf, InvalidState, NotReady, ReviewBusy
-from book_admin.models import ActivityLog, Notification
+from book_admin.models import ActivityLog, BlockedBook, Notification
 from book_admin.services.activity_service import log_activity, notify, quoted
 from book_admin.services.flag_service import load_categories, match_flags, needs_review
 from inventory.constants import BookStatus
 from inventory.models import Book
-from inventory.services import DuplicateCheckBusy, duplicate_key, duplicate_key_lock, find_duplicates, match_summary, promote_waiting
+from inventory.services import DuplicateCheckBusy, duplicate_key, duplicate_key_lock, find_duplicates, match_summary, promote_waiting, to_isbn13
+from inventory.services.submission_service import BLOCKED_REASON
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,30 @@ def _reject(book_id, admin, reason, note):
     if sold_out is not None:
         promote_waiting(sold_out)  # the next entry waiting for that sold-out copy takes its place
     return book
+
+
+def block_book(book_id, admin, reason=''):
+    """"Block" on the review page: the pending / waiting entry is rejected (reason "Blocked book", `reason` as the note)
+    and its ISBN goes on the Blocked books list, in one transaction. From then on staff scanning that ISBN are refused,
+    and a submission of it is saved as auto-rejected. The list entry copies the book's details. -> (book, blocked)"""
+    current = Book.objects.filter(pk=book_id).only('duplicate_key', 'isbn').first()
+    if current is None:
+        raise BookNotFound
+    if not to_isbn13(current.isbn):
+        raise InvalidState('This book has no valid ISBN, so it cannot be blocked. Reject it instead.')
+    try:
+        with duplicate_key_lock(current.duplicate_key), transaction.atomic():
+            book = _reject(book_id, admin, BLOCKED_REASON, reason)
+            isbn = to_isbn13(book.isbn)
+            blocked = BlockedBook.objects.filter(isbn=isbn).first()
+            if blocked is None:
+                blocked = BlockedBook.objects.create(isbn=isbn, title=book.title[:255], author=book.author[:255], publisher=book.publisher[:255], year=book.year,
+                                                     cover_url=book.cover_url, reason=reason, added_by=admin)
+                log_activity(action='Blocked book', kind=ActivityLog.Kind.REJECTION, target=book.title or isbn, actor=admin, result=ActivityLog.Result.WARNING,
+                             detail=f'ISBN {isbn} · rejected when scanned' + (f' · {reason}' if reason else ''))
+            return book, blocked
+    except DuplicateCheckBusy:
+        raise ReviewBusy from None
 
 
 def delete_submission(book_id, user):
