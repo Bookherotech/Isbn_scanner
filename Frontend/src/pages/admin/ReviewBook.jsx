@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Camera, Check, CircleAlert, Flag, Hourglass, PencilLine, RefreshCw, Save, ShieldCheck, Store, Trash2, X } from 'lucide-react'
-import { approveItem, getFilterOptions, getGenres, getItem, getPendingNeighbors, refreshIsbnDetails, rejectItem, updateItem } from '../../services/adminApi'
+import { ArrowLeft, ArrowRight, Ban, Camera, Check, CircleAlert, Flag, Hourglass, PencilLine, RefreshCw, Save, ShieldCheck, Store, Trash2, X } from 'lucide-react'
+import { approveItem, blockItem, getFilterOptions, getGenres, getItem, getPendingNeighbors, refreshIsbnDetails, rejectItem, updateItem } from '../../services/adminApi'
 import { useQuery, useTicker } from '../../hooks/useStore'
 import { useToast } from '../../hooks/useToast'
 import { BookCover } from '../../components/books/BookCover'
@@ -48,6 +48,7 @@ function ReviewBody({ item }) {
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState(null)
   const [rejectOpen, setRejectOpen] = useState(false)
+  const [blockOpen, setBlockOpen] = useState(false)
   const [done, setDone] = useState(null)
   const [around, setAround] = useState({ prev: null, next: null, position: null, total: 0 }) // in the Pending list's order
   const nextId = around.next
@@ -184,6 +185,13 @@ function ReviewBody({ item }) {
     await rejectItem(item.id, { reason, note })
     setRejectOpen(false)
     toast({ title: 'Submission rejected', description: `“${item.title}” — ${reason.toLowerCase()}. ${item.submittedByName.split(' ')[0]} has been notified.`, tone: 'info' })
+    navigate(nextId ? `/admin/pending/${nextId}` : '/admin/pending')
+  }
+
+  const block = async (reason) => {
+    await blockItem(item.id, { reason })
+    setBlockOpen(false)
+    toast({ title: 'Book blocked', description: `“${item.title}” was rejected and added to Blocked books. Staff can’t submit this ISBN again.`, tone: 'info' })
     navigate(nextId ? `/admin/pending/${nextId}` : '/admin/pending')
   }
 
@@ -470,6 +478,9 @@ function ReviewBody({ item }) {
                   <Button variant="danger-ghost" icon={X} onClick={() => setRejectOpen(true)} disabled={stages.active}>
                     Reject
                   </Button>
+                  <Button variant="danger-ghost" icon={Ban} onClick={() => setBlockOpen(true)} disabled={stages.active || !item.isbn}>
+                    Block
+                  </Button>
                   <span className="review__actions-spacer" />
                   <Button icon={Save} onClick={() => save().catch(() => {})} disabled={!dirty || stages.active} loading={saving && !stages.active}>
                     Save changes
@@ -485,6 +496,7 @@ function ReviewBody({ item }) {
       </div>
 
       <RejectDialog open={rejectOpen} onClose={() => setRejectOpen(false)} onConfirm={reject} title={item.title} />
+      <BlockDialog open={blockOpen} onClose={() => setBlockOpen(false)} onConfirm={block} item={item} />
     </div>
   )
 }
@@ -542,6 +554,46 @@ function ApprovedCard({ item, nextId }) {
         <Button to="/admin/live">View live inventory</Button>
       </div>
     </div>
+  )
+}
+
+function BlockDialog({ open, onClose, onConfirm, item }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { toast } = useToast()
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Block this book"
+      description={`“${item.title}” will be rejected and ISBN ${item.isbn} added to Blocked books. Staff scanning it from then on are refused. Unblock it from the Blocked books page.`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="danger"
+            icon={Ban}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await onConfirm(reason.trim())
+              } catch (err) {
+                toast({ title: 'Couldn’t block', description: err.message, tone: 'error' })
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Block
+          </Button>
+        </>
+      }
+    >
+      <Field label="Reason" optional htmlFor="block-reason" hint="Shown to staff when they scan this ISBN.">
+        <Input id="block-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. We don’t sell this title" data-autofocus="" />
+      </Field>
+    </Modal>
   )
 }
 
