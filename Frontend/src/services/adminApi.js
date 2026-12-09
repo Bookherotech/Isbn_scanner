@@ -269,6 +269,12 @@ export async function rejectItem(id, { reason, note = '' }) {
   return mapItem(await change(`/api/admin/books/${id}/reject/`, { method: 'POST', body: { reason, note } }))
 }
 
+/** Reject this submission and put its ISBN on the Blocked books list (staff scanning it are refused from then on).
+ *  `reason` is optional: staff see it when they scan the ISBN. */
+export async function blockItem(id, { reason = '' } = {}) {
+  return mapItem(await change(`/api/admin/books/${id}/block/`, { method: 'POST', body: { reason } }))
+}
+
 // --------------------------------------------------------------------------
 // Waiting list + out of stock
 // --------------------------------------------------------------------------

@@ -301,6 +301,15 @@ class BookUpdateSerializer(serializers.Serializer):
         return shelf
 
 
+class BookBlockSerializer(serializers.Serializer):
+    """POST /books/<id>/block/ {reason?}. The reason is shown to staff when they scan the ISBN."""
+
+    reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
+
+    def validate_reason(self, value):
+        return value.strip()
+
+
 class BookRejectSerializer(serializers.Serializer):
     """POST /books/<id>/reject/ {reason, note?}. "Other" needs a note: the staff member reads it."""
 

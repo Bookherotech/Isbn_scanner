@@ -8,10 +8,10 @@ from authentication.permissions import IsAdminRole
 from book_admin.exceptions import BookNotFound
 from book_admin.paginations import InventoryPagination
 from book_admin.serializers import (
-    BookDetailSerializer, BookRejectSerializer, BookSerializer, BookUpdateSerializer, BookWithWaitingSerializer,
+    BookBlockSerializer, BookDetailSerializer, BookRejectSerializer, BookSerializer, BookUpdateSerializer, BookWithWaitingSerializer,
 )
 from book_admin.services import (
-    approve_all, approve_book, approve_waiting_entry, book_queryset, filter_books, reject_all, reject_book, update_book, with_open_waiting,
+    approve_all, approve_book, approve_waiting_entry, block_book, book_queryset, filter_books, reject_all, reject_book, update_book, with_open_waiting,
 )
 from book_admin.services import REJECTION_REASONS
 from book_admin.services.book_queries import parse_statuses
@@ -118,6 +118,19 @@ class BookRejectView(APIView):
         serializer = BookRejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         reject_book(pk, request.user, **serializer.validated_data)
+        return Response(BookSerializer(book_queryset().get(pk=pk), context={'request': request}).data)
+
+
+class BookBlockView(APIView):
+    """POST /api/admin/books/<id>/block/ {reason?} -> the book, now rejected ("Blocked book"), its ISBN on the Blocked books list
+    (pending or waiting entries only; 409 {code: 'invalid_state'} otherwise or when it has no valid ISBN)."""
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        serializer = BookBlockSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        block_book(pk, request.user, **serializer.validated_data)
         return Response(BookSerializer(book_queryset().get(pk=pk), context={'request': request}).data)
 
 
