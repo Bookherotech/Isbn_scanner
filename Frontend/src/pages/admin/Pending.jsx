@@ -5,7 +5,7 @@ import { listItems, savePendingView } from '../../services/adminApi'
 import { useAutoRefresh, useDebounce, useQuery, useTicker } from '../../hooks/useStore'
 import { DataTable, Pagination } from '../../components/ui/Data'
 import { PageHeader } from '../../components/ui/Misc'
-import { SearchInput, Select } from '../../components/ui/Form'
+import { Checkbox, SearchInput, Select } from '../../components/ui/Form'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/Feedback'
 import { FlagChips, ShelfTag, StatusChip } from '../../components/ui/Status'
@@ -23,7 +23,8 @@ export default function Pending() {
   const [source, setSource] = useState('')
   const [sort, setSort] = useState('oldest')
   const [page, setPage] = useState(1)
-  const [bulk, setBulk] = useState(null) // 'approve' | 'reject': the open dialog
+  const [bulk, setBulk] = useState(null) // 'approve' | 'reject' | 'selected': the open dialog
+  const [picked, setPicked] = useState(() => new Set()) // ticked books (ids)
   const dq = useDebounce(q)
   const { data, loading, error, reload, refresh, refreshing } = useQuery(
     () => listItems({ statuses: ['pending'], hideHeld: true, q: dq, shelf, staff, source, sort, page, pageSize: 15 }),
@@ -40,8 +41,39 @@ export default function Pending() {
     setPage(1)
   }
 
+  const rows = data?.rows ?? []
+  const pageAllPicked = rows.length > 0 && rows.every((r) => picked.has(r.id))
+  const toggle = (id) =>
+    setPicked((p) => {
+      const n = new Set(p)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const togglePage = () =>
+    setPicked((p) => {
+      const n = new Set(p)
+      rows.forEach((r) => (pageAllPicked ? n.delete(r.id) : n.add(r.id)))
+      return n
+    })
+
   const columns = [
-    { key: 'book', header: 'Book', card: 'title', render: (r) => <BookCell item={r} sub={r.editedFields?.length ? `Staff edited ${r.editedFields.join(', ')}` : <SourceBadge source={r.source} className="source--bare" />} /> },
+    {
+      key: 'book',
+      header: (
+        <span className="staff-pick">
+          <Checkbox checked={pageAllPicked} onChange={togglePage} aria-label="Select all books on this page" disabled={!rows.length} />
+          Book
+        </span>
+      ),
+      card: 'title',
+      render: (r) => (
+        <span className="staff-pick" onClick={(e) => e.stopPropagation()}>
+          <Checkbox checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.title}`} />
+          <BookCell item={r} sub={r.editedFields?.length ? `Staff edited ${r.editedFields.join(', ')}` : <SourceBadge source={r.source} className="source--bare" />} />
+        </span>
+      ),
+    },
     { key: 'author', header: 'Author', card: 'meta', render: (r) => <span className="td-clip">{r.author}</span> },
     { key: 'isbn', header: 'ISBN', card: 'meta', hide: 1600, render: (r) => <span className="td-mono">{r.isbn}</span> },
     { key: 'shelf', header: 'Shelf', card: 'meta', render: (r) => <ShelfTag id={r.shelfId} size="sm" /> },
@@ -91,6 +123,17 @@ export default function Pending() {
           )
         }
       />
+      {picked.size > 0 && (
+        <div className="bulkbar" role="toolbar" aria-label="Selected books" style={{ marginBottom: 12 }}>
+          <strong>{picked.size} selected</strong>
+          <Button size="sm" variant="primary" icon={Check} onClick={() => setBulk('selected')}>
+            Approve selected ({picked.size})
+          </Button>
+          <Button size="sm" variant="ghost" icon={X} onClick={() => setPicked(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
       <div className="toolbar">
         <SearchInput value={q} onChange={reset(setQ)} placeholder="Search title, author, ISBN or shelf" />
         <ShelfFilter value={shelf} onChange={reset(setShelf)} />
@@ -133,6 +176,9 @@ export default function Pending() {
       />
       {data && <Pagination page={data.page} pages={data.pages} total={data.total} pageSize={data.pageSize} onPage={setPage} noun="pending books" />}
       {bulk === 'approve' && <ApproveAllDialog open onClose={() => setBulk(null)} total={total} filtered={Boolean(filtered)} filters={filters} />}
+      {bulk === 'selected' && (
+        <ApproveAllDialog open onClose={() => setBulk(null)} total={picked.size} filters={filters} ids={[...picked]} onDone={() => { setPicked(new Set()); refresh() }} />
+      )}
       {bulk === 'reject' && <RejectAllDialog open onClose={() => setBulk(null)} total={total} filtered={Boolean(filtered)} filters={filters} />}
     </div>
   )

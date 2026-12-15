@@ -135,9 +135,10 @@ class BookBlockView(APIView):
 
 
 class BookApproveAllView(APIView):
-    """POST /api/admin/books/approve-all/ {q?, shelf?, staff?, source?} -> {done, skipped, remaining}
+    """POST /api/admin/books/approve-all/ {q?, shelf?, staff?, source?, ids?} -> {done, skipped, remaining}
 
-    Every book the Pending screen lists with those filters. Books held by a content flag are not included.
+    Every book the Pending screen lists with those filters, or only the books in `ids` (ticked on the screen).
+    Books held by a content flag are not included.
     """
 
     permission_classes = [IsAdminRole]

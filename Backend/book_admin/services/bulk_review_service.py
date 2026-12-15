@@ -28,8 +28,10 @@ def _pending_books(filters):
     return filter_books(Book.objects.all(), {**params, 'status': BookStatus.PENDING, 'hide_held': 'true', 'sort': 'oldest'})
 
 
-def _review_all(filters, review_one):
+def _review_all(filters, review_one, ids=None):
     pending = _pending_books(filters)
+    if ids is not None:  # only the ticked books (still pending and not held); the filters no longer matter
+        pending = _pending_books({}).filter(id__in=ids)
     return _review_ids(pending.values_list('id', flat=True)[:BULK_LIMIT], pending.count(), review_one)
 
 
@@ -65,14 +67,17 @@ def _push_in_background(book_ids):
 
 
 def approve_all(filters, admin):
-    """-> {done, skipped, remaining}"""
+    """-> {done, skipped, remaining}. With `ids` (the books ticked on the Pending screen) only those are approved."""
+    ids = filters.get('ids')
+    if ids is not None:
+        ids = [i for i in ids if isinstance(i, int) and not isinstance(i, bool)] if isinstance(ids, list) else []
     approved = []
 
     def approve(book_id):
         approve_book(book_id, admin, push=False)
         approved.append(book_id)
 
-    result = _review_all(filters, approve)
+    result = _review_all(filters, approve, ids)
     if approved:
         transaction.on_commit(lambda: _push_in_background(approved))
     return result
