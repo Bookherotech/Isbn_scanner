@@ -731,15 +731,15 @@
 }
 
 /* Staff page: make a staff member the Super Admin */
-.transfer { display: grid; gap: 14px; }
-.transfer__warn { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--r); background: var(--danger-bg); color: var(--danger); }
-.transfer__warn svg { flex: none; margin-top: 1px; }
-.transfer__warn > div { display: grid; gap: 3px; }
-.transfer__warn strong { font-size: 13.5px; }
-.transfer__warn span { font-size: 12.5px; color: var(--ink-2); }
-.transfer__steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
-.transfer__text { font-size: 13px; color: var(--ink-2); }
-.transfer__text--muted { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.handover { display: grid; gap: 14px; }
+.handover__warn { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--r); background: var(--danger-bg); color: var(--danger); }
+.handover__warn svg { flex: none; margin-top: 1px; }
+.handover__warn > div { display: grid; gap: 3px; }
+.handover__warn strong { font-size: 13.5px; }
+.handover__warn span { font-size: 12.5px; color: var(--ink-2); }
+.handover__steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.handover__text { font-size: 13px; color: var(--ink-2); }
+.handover__text--muted { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 
 /* Super Admin profile (/admin/settings) */
 .admin-profile { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1120px; }
