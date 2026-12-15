@@ -21,13 +21,15 @@ function report(verb, { done, skipped, remaining }) {
 
 const scope = (filtered, total) => (filtered ? `the ${books(total)} matching your filters` : `all ${books(total)} in this list`)
 
-export function ApproveAllDialog({ open, onClose, total, filtered, filters }) {
+/** Approves the Pending list with `filters`, or only the `ids` ticked on it. */
+export function ApproveAllDialog({ open, onClose, total, filtered, filters, ids, onDone }) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const confirm = async () => {
     setBusy(true)
     try {
-      toast(report('approved', await approveAllPending(filters)))
+      toast(report('approved', await approveAllPending(ids ? { ...filters, ids } : filters)))
+      onDone?.()
       onClose()
     } catch (e) {
       toast({ title: 'Couldn’t approve', description: e.message, tone: 'error' })
@@ -40,14 +42,14 @@ export function ApproveAllDialog({ open, onClose, total, filtered, filters }) {
       open={open}
       onClose={busy ? undefined : onClose}
       title={`Approve ${books(total)}?`}
-      description={`This approves ${scope(filtered, total)}. They go live, staff are notified, and they go to Shopify over the next few minutes.`}
+      description={`This approves ${ids ? `the ${books(total)} you ticked` : scope(filtered, total)}. They go live, staff are notified, and they go to Shopify over the next few minutes.`}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="primary" icon={Check} loading={busy} onClick={confirm} data-autofocus>
-            Approve all
+            {ids ? 'Approve selected' : 'Approve all'}
           </Button>
         </>
       }
