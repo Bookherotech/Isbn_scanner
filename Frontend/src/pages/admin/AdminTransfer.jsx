@@ -82,15 +82,15 @@ export default function AdminTransfer({ staff, onDone, onClose }) {
 
   if (step === 'intro')
     return (
-      <div className="transfer">
-        <div className="transfer__warn">
+      <div className="handover">
+        <div className="handover__warn">
           <ShieldAlert size={18} aria-hidden />
           <div>
             <strong>{name} will become the Super Admin.</strong>
             <span>You will become a staff account and be signed out. Only the new Super Admin can make you admin again.</span>
           </div>
         </div>
-        <ol className="transfer__steps">
+        <ol className="handover__steps">
           <li>We send a code to <strong>your</strong> email to approve it.</li>
           <li>We send a code to <strong>{staff.email}</strong>. Ask {name} for it.</li>
         </ol>
@@ -113,8 +113,8 @@ export default function AdminTransfer({ staff, onDone, onClose }) {
 
   const resend = step === 'admin' ? sendAdminCode : sendStaffCode
   return (
-    <div className="transfer">
-      <p className="transfer__text">
+    <div className="handover">
+      <p className="handover__text">
         {step === 'admin' ? (
           <>
             Step 1 of 2: enter the code sent to <strong>{challenge?.hint ?? 'your email'}</strong> (your email) to approve the transfer.
@@ -131,7 +131,7 @@ export default function AdminTransfer({ staff, onDone, onClose }) {
           {error}
         </p>
       )}
-      <p className="transfer__text transfer__text--muted">{!challenge || expired ? 'This code has expired.' : `Code expires in ${clock(secondsLeft)}`}</p>
+      <p className="handover__text handover__text--muted">{!challenge || expired ? 'This code has expired.' : `Code expires in ${clock(secondsLeft)}`}</p>
       <div className="form-actions">
         <Button size="sm" icon={Send} onClick={resend} disabled={busy || (resendIn > 0 && !!challenge && !expired)}>
           {challenge && !expired ? (resendIn > 0 ? `Send again in ${clock(resendIn)}` : 'Send again') : 'Send a new code'}
@@ -142,7 +142,7 @@ export default function AdminTransfer({ staff, onDone, onClose }) {
         </Button>
       </div>
       {step === 'staff' && (
-        <p className="transfer__text transfer__text--muted">
+        <p className="handover__text handover__text--muted">
           <Crown size={13} aria-hidden /> When this code is right, {name} becomes the Super Admin right away.
         </p>
       )}
