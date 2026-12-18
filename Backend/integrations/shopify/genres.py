@@ -213,6 +213,39 @@ def shopify_genre_of(isbn13):
     return {'genre': genre, 'subgenres': subgenres, 'language': language}
 
 
+def stale_tags(current_tags, book):
+    """The tags on a product that BookHero manages (a genre or sub-category, a language) but that the book no longer has.
+
+    Genre and sub-category tags are only judged when the book has a genre, language tags only when it has a language, so a
+    book without one never strips the store's own tags. Every other tag of the product (discounts, 'BookHero', ...) is left alone."""
+    genres, _, _ = _tree()
+    wanted = {t.lower() for t in (book.genre, *(book.subgenres or []), book.language) if t}
+
+    def managed(tag):
+        """('genre' | 'language', the name in the store's spelling), or None when BookHero does not manage this tag."""
+        name = canonical_genre(tag)
+        if name:
+            return 'genre', name
+        for g in genres:
+            found = canonical_subgenres(g['name'], [tag])[0]
+            if found:
+                return 'genre', found[0]
+        name = canonical_language(tag)
+        return ('language', name) if name else None
+
+    stale = []
+    for tag in current_tags:
+        found = managed(tag)
+        if not found:
+            continue
+        kind, name = found
+        if (kind == 'genre' and not book.genre) or (kind == 'language' and not book.language):
+            continue
+        if tag.lower() not in wanted and name.lower() not in wanted:
+            stale.append(tag)
+    return stale
+
+
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='shopify-genre')
 
 

@@ -386,6 +386,34 @@ def add_tags(product_gid_or_id, tags):
     raise_user_errors(result)
 
 
+TAGS_QUERY = """
+query ProductTags($id: ID!) {
+  product(id: $id) { tags }
+}
+"""
+
+TAGS_REMOVE_MUTATION = """
+mutation RemoveTags($id: ID!, $tags: [String!]!) {
+  tagsRemove(id: $id, tags: $tags) { userErrors { field message } }
+}
+"""
+
+
+def product_tags(product_gid_or_id):
+    """The tags a product has now ([] when it is gone)."""
+    gid = product_gid_or_id if str(product_gid_or_id).startswith('gid://') else product_gid(product_gid_or_id)
+    product = graphql(TAGS_QUERY, {'id': gid})['product']
+    return list(product['tags']) if product else []
+
+
+def remove_tags(product_gid_or_id, tags):
+    """Take these tags off a product; its other tags are left as they are."""
+    if not tags:
+        return
+    gid = product_gid_or_id if str(product_gid_or_id).startswith('gid://') else product_gid(product_gid_or_id)
+    raise_user_errors(graphql(TAGS_REMOVE_MUTATION, {'id': gid, 'tags': list(tags)})['tagsRemove'])
+
+
 MEDIA_QUERY = """
 query ProductMedia($id: ID!) {
   product(id: $id) { tags media(first: 20) { nodes { id ... on MediaImage { image { width } } } } }
