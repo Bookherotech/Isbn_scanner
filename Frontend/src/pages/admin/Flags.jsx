@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, Flag, Pencil, Plus, ShieldCheck, Tag, Trash2, X } from 'lucide-react'
 import { approveAllFlagged, deleteFlagCategory, getFlagCategories, getFlaggedItems, rejectAllFlagged, reviewFlag, saveFlagCategory, setFlagCategoryEnabled } from '../../services/adminApi'
 import { useQuery, useTicker } from '../../hooks/useStore'
@@ -17,8 +17,16 @@ import { cn, timeAgo } from '../../utils/format'
 import { ApproveAllDialog, RejectAllDialog } from './BulkReviewDialogs'
 
 export default function Flags() {
-  const [tab, setTab] = useState('review')
-  const [category, setCategory] = useState('')
+  // The tab and category live in the address, so Back from a book's review page returns to the same view.
+  const [params, setParams] = useSearchParams()
+  const tab = ['review', 'reviewed', 'categories'].includes(params.get('tab')) ? params.get('tab') : 'review'
+  const category = params.get('category') || ''
+  const setView = (next) => {
+    const view = { tab, category, ...next }
+    setParams({ ...(view.tab !== 'review' && { tab: view.tab }), ...(view.category && { category: view.category }) }, { replace: true })
+  }
+  const setTab = (t) => setView({ tab: t })
+  const setCategory = (c) => setView({ category: c })
   const cats = useQuery(() => getFlagCategories(), [])
   const items = useQuery(() => getFlaggedItems({ tab: tab === 'categories' ? 'all' : tab, category }), [tab, category])
   const counts = items.data?.counts
