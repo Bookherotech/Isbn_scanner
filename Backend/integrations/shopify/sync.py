@@ -133,7 +133,8 @@ def publish_book(book_id):
             set_description(book.product_id, book)
             product_id, action, detail = book.product_id, 'Stock pushed', f'Shelf {book.shelf.code} · {quantity} available'
         else:
-            existing = product_for_book(book.isbn)
+            skipped = []
+            existing = product_for_book(book, skipped)
             if existing:
                 gid, item = existing
                 set_available(item, quantity)
@@ -148,6 +149,8 @@ def publish_book(book_id):
                 set_book_category(gid, book)  # Print Books category + Genre, Book cover type, Language, Target audience
                 action = 'Product created'
             product_id, detail = numeric_id(gid), f'Product {numeric_id(gid)} · {quantity} available'
+            if skipped:  # the ISBN was on another book's product: say why this one was not used
+                detail += f' · not linked to "{skipped[0]}": same barcode or SKU, other title or author'
     except ShopifyNotConfigured:
         raise
     except ProductGone as error:
