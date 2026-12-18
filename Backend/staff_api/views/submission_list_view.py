@@ -71,7 +71,7 @@ class SubmissionListView(APIView):
         listing = None
         if not blocked:  # what the store has now decides where the entry goes (asked outside the submission's transaction)
             refresh_copies(data['title'], data['author'])
-            listing = store_listing(data['isbn'])  # None: Shopify could not be reached
+            listing = store_listing(data['isbn'], title=data['title'], author=data['author'])  # None: Shopify could not be reached
         shopify_listed, shopify_match = listing or (False, None)
         try:
             outcome = create_submission(
