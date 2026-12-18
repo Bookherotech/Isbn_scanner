@@ -464,6 +464,11 @@ export async function getFlaggedItems({ tab = 'review', category = '' } = {}) {
   return { rows: res.results.map(mapItem), counts: res.counts }
 }
 
+/** Approve the pending books in the Flags "Needs review" list (one category's with `category`, or only the ticked `ids`). -> { done, skipped, remaining } */
+export async function approveAllFlagged(category, ids) {
+  return change('/api/admin/flagged/approve-all/', { method: 'POST', body: ids ? { category, ids } : { category } })
+}
+
 /** Reject every book in the Flags "Needs review" list (one category's with `category`), all with the same reason. -> { done, skipped, remaining } */
 export async function rejectAllFlagged(category, { reason, note = '' }) {
   return change('/api/admin/flagged/reject-all/', { method: 'POST', body: { category, reason, note } })

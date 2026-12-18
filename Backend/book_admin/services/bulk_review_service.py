@@ -1,4 +1,4 @@
-"""Approve all / Reject all on the Pending screen, and Reject all on the Flags screen: the normal one-book review steps, once per book.
+"""Approve all / Reject all on the Pending screen, and Approve all / Reject all on the Flags screen: the normal one-book review steps, once per book.
 
 Each book has its own transaction, so one book changing meanwhile only skips that book. The Pending buttons never
 include books held by a content flag. A bulk approval sends its books to Shopify in the background once the
@@ -66,11 +66,15 @@ def _push_in_background(book_ids):
         threading.Thread(target=work, daemon=True, name='shopify-approve-all').start()
 
 
+def _clean_ids(ids):
+    if ids is None:
+        return None
+    return [i for i in ids if isinstance(i, int) and not isinstance(i, bool)] if isinstance(ids, list) else []
+
+
 def approve_all(filters, admin):
     """-> {done, skipped, remaining}. With `ids` (the books ticked on the Pending screen) only those are approved."""
-    ids = filters.get('ids')
-    if ids is not None:
-        ids = [i for i in ids if isinstance(i, int) and not isinstance(i, bool)] if isinstance(ids, list) else []
+    ids = _clean_ids(filters.get('ids'))
     approved = []
 
     def approve(book_id):
@@ -86,6 +90,28 @@ def approve_all(filters, admin):
 def reject_all(filters, admin, reason, note=''):
     """-> {done, skipped, remaining}"""
     return _review_all(filters, lambda book_id: reject_book(book_id, admin, reason, note))
+
+
+def approve_all_flagged(category, admin, ids=None):
+    """Approve the Flags screen's "Needs review" books that can be approved now: pending, and not on the Covers page.
+    All of them (one category's, with a category id), or only the `ids` ticked. Approving a held book counts as
+    reviewing its flag. Waiting entries are left alone: they have nothing to approve yet. -> {done, skipped, remaining}"""
+    ids = _clean_ids(ids)
+    data = overview()
+    held = [i for i in data['review'] if not category or any(f['id'] == int(category) for f in data['flags'][i])]
+    if ids is not None:
+        held = [i for i in held if i in set(ids)]
+    ready = Book.objects.filter(id__in=held, status=BookStatus.PENDING, cover_hold=False).order_by('submitted_at', 'id')
+    approved = []
+
+    def approve(book_id):
+        approve_book(book_id, admin, push=False)
+        approved.append(book_id)
+
+    result = _review_ids(ready.values_list('id', flat=True)[:BULK_LIMIT], ready.count(), approve)
+    if approved:
+        transaction.on_commit(lambda: _push_in_background(approved))
+    return result
 
 
 def reject_all_flagged(category, admin, reason, note=''):

@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from authentication.permissions import IsAdminRole
 from book_admin.models import ActivityLog, FlagCategory
 from book_admin.serializers import BookRejectSerializer, BookSerializer, FlagCategorySerializer
-from book_admin.services import book_queryset, reject_all_flagged, review_flag
+from book_admin.services import approve_all_flagged, book_queryset, reject_all_flagged, review_flag
 from book_admin.services.activity_service import log_activity
 from book_admin.services.flag_service import overview
 
@@ -115,6 +115,22 @@ class FlaggedRejectAllView(APIView):
         if category and not category.isdigit():
             raise ValidationError({'category': 'Must be a category id.'})
         return Response(reject_all_flagged(category, request.user, **serializer.validated_data))
+
+
+class FlaggedApproveAllView(APIView):
+    """POST /api/admin/flagged/approve-all/ {category?, ids?} -> {done, skipped, remaining}
+
+    Approves the "Needs review" books that are pending and off the Covers page (one category's with `category`,
+    or only the ticked `ids`). Waiting entries are left alone.
+    """
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        category = str(request.data.get('category') or '')
+        if category and not category.isdigit():
+            raise ValidationError({'category': 'Must be a category id.'})
+        return Response(approve_all_flagged(category, request.user, request.data.get('ids')))
 
 
 class BookFlagReviewView(APIView):

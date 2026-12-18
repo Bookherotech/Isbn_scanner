@@ -21,14 +21,14 @@ function report(verb, { done, skipped, remaining }) {
 
 const scope = (filtered, total) => (filtered ? `the ${books(total)} matching your filters` : `all ${books(total)} in this list`)
 
-/** Approves the Pending list with `filters`, or only the `ids` ticked on it. */
-export function ApproveAllDialog({ open, onClose, total, filtered, filters, ids, onDone }) {
+/** Approves the Pending list with `filters`, or only the `ids` ticked on it. The Flags screen passes its own `onApprove` and `description`. */
+export function ApproveAllDialog({ open, onClose, total, filtered, filters, ids, onDone, onApprove, description }) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const confirm = async () => {
     setBusy(true)
     try {
-      toast(report('approved', await approveAllPending(ids ? { ...filters, ids } : filters)))
+      toast(report('approved', await (onApprove ? onApprove() : approveAllPending(ids ? { ...filters, ids } : filters))))
       onDone?.()
       onClose()
     } catch (e) {
@@ -42,7 +42,7 @@ export function ApproveAllDialog({ open, onClose, total, filtered, filters, ids,
       open={open}
       onClose={busy ? undefined : onClose}
       title={`Approve ${books(total)}?`}
-      description={`This approves ${ids ? `the ${books(total)} you ticked` : scope(filtered, total)}. They go live, staff are notified, and they go to Shopify over the next few minutes.`}
+      description={description || `This approves ${ids ? `the ${books(total)} you ticked` : scope(filtered, total)}. They go live, staff are notified, and they go to Shopify over the next few minutes.`}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>
@@ -54,7 +54,7 @@ export function ApproveAllDialog({ open, onClose, total, filtered, filters, ids,
         </>
       }
     >
-      <p className="field__hint">Books flagged for review are not included. Approval can’t be undone from here.</p>
+      <p className="field__hint">{onApprove ? 'Approving a flagged book counts as reviewing its flag.' : 'Books flagged for review are not included.'} Approval can’t be undone from here.</p>
     </Modal>
   )
 }
