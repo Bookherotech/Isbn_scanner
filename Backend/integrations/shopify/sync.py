@@ -42,9 +42,10 @@ from inventory.services import duplicate_key, match_summary, promote_waiting
 from integrations.shopify.category import set_book_category
 from integrations.shopify.client import is_configured
 from integrations.shopify.exceptions import ProductGone, ShopifyError, ShopifyNotConfigured
+from integrations.shopify.genres import stale_tags
 from integrations.shopify.products import (
     SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, isbn_copies, numeric_id,
-    product_for_book, product_gid, product_media, publish_to_channels, sales_channels, set_available, set_description, set_shelf_location, shop_info,
+    product_for_book, product_gid, product_media, product_tags, publish_to_channels, remove_tags, sales_channels, set_available, set_description, set_shelf_location, shop_info,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,21 @@ def _claim(book):
     return same.update(sync_status=SYNCING, updated_at=now) == 1
 
 
+def update_tags(product, book):
+    """Make the genre, sub-category and language tags of an existing product match the book: the book's tags are added, and
+    the ones BookHero manages that the book no longer has are taken off (see genres.stale_tags). Other tags stay."""
+    tags = book_tags(book)
+    if not tags:
+        return
+    add_tags(product, tags)
+    try:
+        stale = stale_tags(product_tags(product), book)
+    except ShopifyError as error:  # the new tags are on; only the old ones could not be checked, the next push tries again
+        logger.warning('Could not read the tags of product %s: %s', product, error)
+        return
+    remove_tags(product, stale)
+
+
 def publish_book(book_id):
     """Put one live book's stock on Shopify (create or link its product first). -> the book, or None if skipped / failed."""
     book = Book.objects.select_related('shelf').filter(pk=book_id, status=BookStatus.LIVE).first()
@@ -111,7 +127,7 @@ def publish_book(book_id):
     try:
         if book.product_id and book.sync_status != DELETED:  # a deleted product cannot be reused: make or find a new one
             set_available(inventory_item_of(book.product_id), quantity)
-            add_tags(book.product_id, book_tags(book))  # e.g. a waiting-list entry: its genre goes on the shared product too
+            update_tags(book.product_id, book)  # e.g. a waiting-list entry: its genre goes on the shared product too, replacing the old ones
             set_shelf_location(book.product_id, book.shelf.code, book.isbn, price=book.price)  # a waiting-list entry may be on another shelf; its price, when set, replaces the product's
             set_book_category(product_gid(book.product_id), book)
             set_description(book.product_id, book)
@@ -121,7 +137,7 @@ def publish_book(book_id):
             if existing:
                 gid, item = existing
                 set_available(item, quantity)
-                add_tags(gid, book_tags(book))  # the store's own product joins the genre collections too
+                update_tags(gid, book)  # the store's own product joins the genre collections too, with the old genre tags replaced
                 set_shelf_location(gid, book.shelf.code, book.isbn, price=book.price)  # the book's price, when set, replaces the product's
                 set_book_category(gid, book)  # fills only what the store's own product does not have
                 set_description(gid, book)  # the book's description replaces the product's (kept when the book has none)
