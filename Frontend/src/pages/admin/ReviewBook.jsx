@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Ban, Camera, Check, CircleAlert, Flag, Hourglass, PencilLine, RefreshCw, Save, ShieldCheck, Store, Trash2, X } from 'lucide-react'
 import { approveItem, blockItem, getFilterOptions, getGenres, getItem, getPendingNeighbors, refreshIsbnDetails, rejectItem, updateItem } from '../../services/adminApi'
 import { useQuery, useTicker } from '../../hooks/useStore'
@@ -39,6 +39,9 @@ export default function ReviewBook() {
 
 function ReviewBody({ item }) {
   const navigate = useNavigate()
+  // Opened from another page of the app (Flags, Dashboard, a notification, Pending...): Back returns there. Previous / Next /
+  // reject replace this history entry instead of adding one, so a single Back always leaves the review session.
+  const cameFrom = useLocation().key !== 'default'
   const { toast } = useToast()
   const { data: options } = useQuery(() => getFilterOptions(), [], { mock: false })
   const shelves = useMemo(() => (options?.shelves ?? []).filter((s) => s.status === 'active' || s.id === item.shelfId), [options, item.shelfId])
@@ -181,18 +184,25 @@ function ReviewBody({ item }) {
     }
   }
 
+  /** After a reject / block: on to the next pending book, or back to where the admin came from. */
+  const leaveAfter = () => {
+    if (nextId) navigate(`/admin/pending/${nextId}`, { replace: true })
+    else if (cameFrom) navigate(-1)
+    else navigate('/admin/pending')
+  }
+
   const reject = async (reason, note) => {
     await rejectItem(item.id, { reason, note })
     setRejectOpen(false)
     toast({ title: 'Submission rejected', description: `“${item.title}” — ${reason.toLowerCase()}. ${item.submittedByName.split(' ')[0]} has been notified.`, tone: 'info' })
-    navigate(nextId ? `/admin/pending/${nextId}` : '/admin/pending')
+    leaveAfter()
   }
 
   const block = async (reason) => {
     await blockItem(item.id, { reason })
     setBlockOpen(false)
     toast({ title: 'Book blocked', description: `“${item.title}” was rejected and added to Blocked books. Staff can’t submit this ISBN again.`, tone: 'info' })
-    navigate(nextId ? `/admin/pending/${nextId}` : '/admin/pending')
+    leaveAfter()
   }
 
   const notPending = !EDITABLE.includes(item.status) && !done
@@ -200,7 +210,11 @@ function ReviewBody({ item }) {
   return (
     <div className="review">
       <div className="review__nav">
-        {waiting ? (
+        {cameFrom ? (
+          <button type="button" className="backlink" onClick={() => navigate(-1)}>
+            <ArrowLeft size={16} aria-hidden /> Back
+          </button>
+        ) : waiting ? (
           <Link to="/admin/waiting-list" className="backlink">
             <ArrowLeft size={16} aria-hidden /> Waiting list
           </Link>
@@ -212,7 +226,7 @@ function ReviewBody({ item }) {
         {!done && (around.prev || nextId) && (
           <span className="review__steps">
             {around.prev && (
-              <Link to={`/admin/pending/${around.prev}`} className="backlink">
+              <Link to={`/admin/pending/${around.prev}`} replace className="backlink">
                 <ArrowLeft size={16} aria-hidden /> Previous
               </Link>
             )}
@@ -222,7 +236,7 @@ function ReviewBody({ item }) {
               </span>
             )}
             {nextId && (
-              <Link to={`/admin/pending/${nextId}`} className="backlink">
+              <Link to={`/admin/pending/${nextId}`} replace className="backlink">
                 {around.position ? 'Next' : 'Next pending'} <ArrowRight size={16} aria-hidden />
               </Link>
             )}
@@ -360,7 +374,7 @@ function ReviewBody({ item }) {
         {/* ---------- Decision panel ---------- */}
         <section className="review__panel" aria-label="Verify and decide">
           {done ? (
-            <ApprovedCard item={done} nextId={nextId} />
+            <ApprovedCard item={done} nextId={nextId} cameFrom={cameFrom} />
           ) : notPending ? (
             <div className="review__closed">
               <StatusChip status={item.status} ready={item.ready} syncStatus={item.syncStatus} />
@@ -501,7 +515,8 @@ function ReviewBody({ item }) {
   )
 }
 
-function ApprovedCard({ item, nextId }) {
+function ApprovedCard({ item, nextId, cameFrom }) {
+  const navigate = useNavigate()
   return (
     <div className="approved">
       <svg className="approved__check" viewBox="0 0 52 52" aria-hidden>
@@ -543,8 +558,12 @@ function ApprovedCard({ item, nextId }) {
       </p>
       <div className="approved__actions">
         {nextId ? (
-          <Button variant="primary" iconRight={ArrowRight} to={`/admin/pending/${nextId}`}>
+          <Button variant="primary" iconRight={ArrowRight} to={`/admin/pending/${nextId}`} replace>
             Review next pending
+          </Button>
+        ) : cameFrom ? (
+          <Button variant="primary" onClick={() => navigate(-1)}>
+            Back
           </Button>
         ) : (
           <Button variant="primary" to="/admin/pending">
