@@ -44,7 +44,7 @@ from integrations.shopify.client import is_configured
 from integrations.shopify.exceptions import ProductGone, ShopifyError, ShopifyNotConfigured
 from integrations.shopify.genres import stale_tags
 from integrations.shopify.products import (
-    SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, isbn_copies, numeric_id,
+    SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_copies, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, numeric_id,
     product_for_book, product_gid, product_media, product_tags, publish_to_channels, remove_tags, sales_channels, set_available, set_description, set_shelf_location, shop_info,
 )
 
@@ -133,8 +133,8 @@ def publish_book(book_id):
             set_description(book.product_id, book)
             product_id, action, detail = book.product_id, 'Stock pushed', f'Shelf {book.shelf.code} · {quantity} available'
         else:
-            skipped = []
-            existing = product_for_book(book, skipped)
+            notes = []
+            existing = product_for_book(book, notes)
             if existing:
                 gid, item = existing
                 set_available(item, quantity)
@@ -149,8 +149,8 @@ def publish_book(book_id):
                 set_book_category(gid, book)  # Print Books category + Genre, Book cover type, Language, Target audience
                 action = 'Product created'
             product_id, detail = numeric_id(gid), f'Product {numeric_id(gid)} · {quantity} available'
-            if skipped:  # the ISBN was on another book's product: say why this one was not used
-                detail += f' · not linked to "{skipped[0]}": same barcode or SKU, other title or author'
+            if notes:  # why the product was, or was not, the one the ISBN or the title pointed to
+                detail += f' · {notes[0]}'
     except ShopifyNotConfigured:
         raise
     except ProductGone as error:
@@ -390,7 +390,7 @@ def release_shopify_waits(limit=SHOPIFY_WAIT_BATCH):
     entries = list(Book.objects.filter(status=BookStatus.WAITING, linked_item__isnull=True, match__shopify=True).select_related('shelf').order_by('submitted_at')[:limit])
     moved = 0
     for entry in entries:
-        copies = isbn_copies(entry.isbn)
+        copies = book_copies(entry.isbn, entry.title, entry.author)
         left = sum(c['available'] for c in copies)
         with transaction.atomic():
             book = Book.objects.select_for_update().select_related('shelf').filter(pk=entry.pk, status=BookStatus.WAITING, linked_item__isnull=True).first()

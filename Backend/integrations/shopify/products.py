@@ -9,6 +9,7 @@ IDs are kept as plain numbers in the database (Book.product_id) and turned into 
 
 import html
 import logging
+import re
 import uuid
 
 from django.conf import settings
@@ -18,6 +19,8 @@ from django.utils.text import slugify
 from integrations.metadata.parsing import clean_description
 from integrations.shopify.client import graphql, is_configured, location_gid, put_file, raise_user_errors
 from integrations.shopify.exceptions import ProductGone, ShopifyError
+from inventory.constants import BookStatus
+from inventory.models import Book
 from inventory.services.normalize import normalize_author, normalize_title
 
 STOCK_BATCH = 50  # products per stock query (keeps the query cost well under Shopify's limit)
@@ -172,20 +175,78 @@ def _same_author(book_author, copy):
     return all(name in found for name in wanted)
 
 
+def _matches(title, author, copy):
+    return _same_title(title, copy['title']) and _same_author(author, copy)
+
+
 def is_same_book(book, copy):
-    """True when a store product found by the book's ISBN is really this book: its title and author match."""
-    return _same_title(book.title, copy['title']) and _same_author(book.author, copy)
+    """True when a store product is really this book: its title and author match."""
+    return _matches(book.title, book.author, copy)
 
 
-def product_for_book(book, skipped=None):
+TITLE_COPIES_QUERY = """
+query TitleCopies($query: String!, $location: ID!) {
+  products(first: 10, query: $query) {
+    nodes {
+      id title status vendor description(truncateAt: 2000)
+      variants(first: 1) { nodes { sku inventoryItem { id inventoryLevel(locationId: $location) { quantities(names: ["available"]) { quantity } } } } }
+    }
+  }
+}
+"""
+
+
+def title_copies(title, timeout=None):
+    """Active and draft products whose title holds the book's main title (the part before a colon), whatever their
+    barcode: [{'gid', 'id', 'item', 'title', 'status', 'vendor', 'description', 'available', 'shelf'}], oldest first,
+    like isbn_copies. Only a search: use is_same_book to tell which of them are the book."""
+    main = str(title or '').partition(':')[0].replace('\\', ' ').replace('"', ' ').strip()[:100]
+    if len(main) < 2:
+        return []
+    nodes = graphql(TITLE_COPIES_QUERY, {'query': f'title:"{main}"', 'location': location_gid()}, timeout=timeout)['products']['nodes']
+    copies = []
+    for product in nodes:
+        status = str(product.get('status') or '').upper()
+        if not product.get('id') or status not in ('ACTIVE', 'DRAFT'):
+            continue
+        variant = ((product.get('variants') or {}).get('nodes') or [None])[0] or {}
+        item = variant.get('inventoryItem') or {}
+        quantities = ((item.get('inventoryLevel') or {}).get('quantities')) or []
+        shelf = re.match(r'^(.+)-\d{13}$', str(variant.get('sku') or ''))
+        copies.append({
+            'gid': product['id'], 'id': numeric_id(product['id']), 'item': item.get('id'), 'title': product.get('title') or '', 'status': status,
+            'vendor': product.get('vendor') or '', 'description': product.get('description') or '',
+            'available': max(int(quantities[0]['quantity']), 0) if quantities else 0, 'shelf': shelf.group(1) if shelf else '',
+        })
+    return sorted(copies, key=lambda c: int(c['id']) if c['id'].isdigit() else 0)
+
+
+def book_copies(isbn, title='', author='', timeout=None):
+    """Every product in the store that is this book: the ones with this ISBN, and (when `title` is given) the ones with
+    another ISBN but this title and author (another edition's product). Same shape as isbn_copies."""
+    copies = list(isbn_copies(isbn, timeout=timeout))
+    if title:
+        known = {c['id'] for c in copies}
+        copies += [c for c in title_copies(title, timeout=timeout) if c['id'] not in known and _matches(title, author, c)]
+        copies.sort(key=lambda c: int(c['id']) if c['id'].isdigit() else 0)
+    return copies
+
+
+def _in_use(copy):
+    """A live or sold-out BookHero book is already on this product."""
+    return Book.objects.filter(product_id=copy['id'], status__in=(BookStatus.LIVE, BookStatus.OUT_OF_STOCK)).exists()
+
+
+def product_for_book(book, notes=None):
     """(product GID, inventory item GID) of the store's product a newly approved book should go on, or None (create one).
 
-    A product is found by the ISBN (barcode or SKU), then must be the same book: its title and author match the book's
-    (is_same_book). One with another title or author, usually a wrong barcode or SKU in the store, is never used: its
-    title is added to `skipped` (a list, when given) and the book gets a product of its own.
-    Only a product with the status new products get (SHOPIFY_PRODUCT_STATUS) is used: with DRAFT, an existing draft is
-    updated and an ACTIVE product is never touched (a new draft is made instead); with ACTIVE, the active product.
-    Several such copies: the oldest.
+    1. The product with the book's ISBN (barcode or SKU), when its title and author match the book's (is_same_book) and it has
+       the status new products get (SHOPIFY_PRODUCT_STATUS). One with another title or author, usually a wrong barcode or SKU
+       in the store, is never used.
+    2. Else the store's one active or draft product with the book's title and author but another ISBN (another edition):
+       it is updated for this book, its barcode and SKU become this ISBN. Not used when several products fit, or when a
+       BookHero book is already on it.
+    `notes` (a list, when given) gets a line for what the activity log should say about the choice.
     """
     wanted = str(settings.SHOPIFY_PRODUCT_STATUS).upper()
     for copy in isbn_copies(book.isbn):
@@ -194,29 +255,39 @@ def product_for_book(book, skipped=None):
         if is_same_book(book, copy):
             return copy['gid'], copy['item']
         logger.warning('Product %s (%s) has the barcode or SKU of %s but is not the same book: not linked.', copy['id'], copy['title'], book.isbn)
-        if skipped is not None:
-            skipped.append(copy['title'] or copy['id'])
+        if notes is not None:
+            notes.append(f'not linked to "{copy["title"] or copy["id"]}": same barcode or SKU, other title or author')
+    fits = [c for c in title_copies(book.title) if c['item'] and _matches(book.title, book.author, c) and not _in_use(c)]
+    if len(fits) == 1:
+        if notes is not None:
+            notes.append('linked by title and author: the product had another ISBN')
+        return fits[0]['gid'], fits[0]['item']
+    if fits:
+        logger.warning('%d products have the title and author of %s: not linked, a new one is made.', len(fits), book.isbn)
+        if notes is not None:
+            notes.append(f'not linked: {len(fits)} products have this title and author')
     return None
 
 
 SCAN_TIMEOUT_SECONDS = 5  # staff are waiting on the submit
 
 
-def shopify_listing(isbn):
+def shopify_listing(isbn, title='', author=''):
     """What the store already has of this ISBN, asked when staff submit -> (listed, match).
 
     listed: there is an active or draft product (or any with units). match: what a new scan waits behind when there are
     units, else None; stored on the entry as its `match`, 'shopify': True marks it (see sync.release_shopify_waits).
     (False, None) when Shopify is not set up or not reachable: the scan is treated as a new book."""
-    return store_listing(isbn) or (False, None)
+    return store_listing(isbn, title=title, author=author) or (False, None)
 
 
-def store_listing(isbn, timeout=SCAN_TIMEOUT_SECONDS):
-    """(listed, match) as in shopify_listing, or None when Shopify is not set up or could not be reached (unknown)."""
+def store_listing(isbn, timeout=SCAN_TIMEOUT_SECONDS, title='', author=''):
+    """(listed, match) as in shopify_listing, or None when Shopify is not set up or could not be reached (unknown).
+    With `title` and `author`, another edition's product (same title and author, other ISBN) counts as this book's too."""
     if not is_configured():
         return None
     try:
-        copies = isbn_copies(isbn, timeout=timeout)
+        copies = book_copies(isbn, title, author, timeout=timeout)
     except ShopifyError as error:
         logger.warning('Could not check the Shopify stock of %s: %s', isbn, error)
         return None

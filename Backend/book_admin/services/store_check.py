@@ -27,14 +27,14 @@ def check_store_soon(books):
     """Ask Shopify, in a thread of its own, about the pending books whose store status is not known yet."""
     if not is_configured():
         return
-    todo = [(b.pk, b.isbn) for b in books if b.status == BookStatus.PENDING and not store_known(b) and cache.add(f'store-check:{b.pk}', 1, LOCK_SECONDS)]
+    todo = [(b.pk, b.isbn, b.title, b.author) for b in books if b.status == BookStatus.PENDING and not store_known(b) and cache.add(f'store-check:{b.pk}', 1, LOCK_SECONDS)]
     if not todo:
         return
 
     def work():
         try:
-            for pk, isbn in todo:
-                listing = store_listing(isbn, timeout=TIMEOUT_SECONDS)
+            for pk, isbn, title, author in todo:
+                listing = store_listing(isbn, timeout=TIMEOUT_SECONDS, title=title, author=author)
                 if listing is None:
                     continue  # unknown still: asked again after LOCK_SECONDS
                 listed, match = listing
