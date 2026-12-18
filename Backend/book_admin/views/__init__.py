@@ -2,7 +2,7 @@ from .activity_views import ActivityListView
 from .cover_views import BookCoverView, CoverListView, CoverReleaseView
 from .blocked_views import BlockedBookDetailView, BlockedBookListView, BlockedBookLookupView
 from .dashboard_views import DashboardView, FilterOptionsView, NavCountsView, SearchView
-from .flag_views import BookFlagReviewView, FlagCategoryDetailView, FlagCategoryListView, FlaggedBookListView, FlaggedRejectAllView
+from .flag_views import BookFlagReviewView, FlagCategoryDetailView, FlagCategoryListView, FlaggedApproveAllView, FlaggedBookListView, FlaggedRejectAllView
 from .lookup_views import IsbnRefreshView
 from .inventory_views import (
     AuthorListView, BookApproveAllView, BookApproveView, BookBlockView, BookDetailView, BookListView, BookNeighborsView, BookRejectAllView, BookRejectView, OutOfStockView, RejectionReasonListView, WaitingApproveView, WaitingListView,
