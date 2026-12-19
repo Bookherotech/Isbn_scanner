@@ -30,6 +30,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -381,32 +382,57 @@ def check_stock():
 
 
 SHOPIFY_WAIT_BATCH = 50  # waiting-on-Shopify entries checked per run
+WAIT_CURSOR = 'shopify:wait-cursor'  # the last entry checked, so each run carries on after it
+
+
+def _store_waits():
+    """Waiting-list entries that wait on the store's own Shopify stock (no BookHero entry to wait behind)."""
+    return Book.objects.filter(status=BookStatus.WAITING, linked_item__isnull=True, match__shopify=True)
+
+
+def _release_wait(book_id):
+    """Once every Shopify copy of the entry's book is at 0, it moves to Pending for approval and admins are told. Until
+    then the units left are kept up to date on the entry. -> True if it moved."""
+    entry = _store_waits().filter(pk=book_id).first()
+    if entry is None:
+        return False
+    copies = book_copies(entry.isbn, entry.title, entry.author)
+    left = sum(c['available'] for c in copies)
+    with transaction.atomic():
+        book = Book.objects.select_for_update().select_related('shelf').filter(pk=book_id, status=BookStatus.WAITING, linked_item__isnull=True).first()
+        if book is None or not (book.match or {}).get('shopify'):
+            return False
+        if left > 0:
+            if book.match.get('quantity') != left:
+                book.match = {**book.match, 'quantity': left}
+                book.save(update_fields=['match', 'updated_at'])
+            return False
+        book.status, book.match, book.waiting_ready_at = BookStatus.PENDING, None, None
+        book.cover_hold = book.cover_hold or not copies  # the product was deleted: a new one is made, Covers first
+        book.save(update_fields=['status', 'match', 'waiting_ready_at', 'cover_hold', 'updated_at'])
+        _tell_moved(book, 'Sold out on Shopify' if copies else 'Deleted on Shopify')
+    return True
 
 
 def release_shopify_waits(limit=SHOPIFY_WAIT_BATCH):
-    """Waiting-list entries that wait on the store's own Shopify stock (no BookHero entry to wait behind): once every
-    Shopify copy of the ISBN is at 0, the entry moves to Pending for approval and admins are told. Until then the units
-    left are kept up to date on the entry. -> how many moved."""
-    entries = list(Book.objects.filter(status=BookStatus.WAITING, linked_item__isnull=True, match__shopify=True).select_related('shelf').order_by('submitted_at')[:limit])
+    """Check the next `limit` entries waiting on Shopify stock, going round them all over successive runs (not only the
+    oldest ones, which may keep their stock for months). -> how many moved."""
+    ids = _store_waits().order_by('id').values_list('id', flat=True)
+    last = cache.get(WAIT_CURSOR, 0)
+    batch = list(ids.filter(id__gt=last)[:limit])
+    if len(batch) < limit:  # the end of the list: on from the start again
+        batch += list(ids.filter(id__lte=last)[:limit - len(batch)])
     moved = 0
-    for entry in entries:
-        copies = book_copies(entry.isbn, entry.title, entry.author)
-        left = sum(c['available'] for c in copies)
-        with transaction.atomic():
-            book = Book.objects.select_for_update().select_related('shelf').filter(pk=entry.pk, status=BookStatus.WAITING, linked_item__isnull=True).first()
-            if book is None or not (book.match or {}).get('shopify'):
-                continue
-            if left > 0:
-                if book.match.get('quantity') != left:
-                    book.match = {**book.match, 'quantity': left}
-                    book.save(update_fields=['match', 'updated_at'])
-                continue
-            book.status, book.match, book.waiting_ready_at = BookStatus.PENDING, None, None
-            book.cover_hold = book.cover_hold or not copies  # the product was deleted: a new one is made, Covers first
-            book.save(update_fields=['status', 'match', 'waiting_ready_at', 'cover_hold', 'updated_at'])
-            _tell_moved(book, 'Sold out on Shopify' if copies else 'Deleted on Shopify')
-            moved += 1
+    for book_id in batch:
+        cache.set(WAIT_CURSOR, book_id, None)  # before the check: one that fails must not be first again on every run
+        moved += _release_wait(book_id)
     return moved
+
+
+def release_waits_for_product(product_id):
+    """The entries waiting on this product, checked now (Shopify just told us it sold out or was deleted). -> how many moved."""
+    ids = list(_store_waits().filter(match__product_id=str(product_id)).values_list('id', flat=True))
+    return sum(_release_wait(book_id) for book_id in ids)
 
 
 def send_reminders():
