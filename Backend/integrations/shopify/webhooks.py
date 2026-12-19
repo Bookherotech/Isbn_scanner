@@ -15,8 +15,9 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from integrations.shopify.client import graphql, location_gid, raise_user_errors, store_domain
+from integrations.shopify.exceptions import ShopifyError
 from integrations.shopify.products import numeric_id
-from integrations.shopify.sync import DELETED, NEEDS_PUSH, STOCK_STATUSES, _apply_stock, _mark_deleted
+from integrations.shopify.sync import DELETED, NEEDS_PUSH, STOCK_STATUSES, _apply_stock, _mark_deleted, release_waits_for_product
 from inventory.models import Book
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,14 @@ def _tracked_books(product_id):
     return Book.objects.filter(product_id=str(product_id), status__in=STOCK_STATUSES).exclude(NEEDS_PUSH).exclude(sync_status=DELETED)
 
 
+def _release_waits(product_id):
+    """Waiting-list entries waiting on this product move on at once. A failure is left to the scheduled stock check."""
+    try:
+        release_waits_for_product(product_id)
+    except ShopifyError as error:
+        logger.warning('Could not check the entries waiting on product %s: %s', product_id, error)
+
+
 def stock_changed(payload):
     """inventory_levels/update -> sold out / restocked / new count, for our location only. -> books changed."""
     if str(payload.get('location_id')) != numeric_id(location_gid()) or payload.get('available') is None:
@@ -81,13 +90,17 @@ def stock_changed(payload):
     ids = list(_tracked_books(product_id).values_list('id', flat=True))
     for book_id in ids:
         _apply_stock(book_id, max(int(payload['available']), 0), now)
+    if int(payload['available']) <= 0:
+        _release_waits(product_id)
     return len(ids)
 
 
 def product_deleted(payload):
     """products/delete -> the books on it become "Deleted on Shopify". -> books changed."""
     now = timezone.now()
-    return sum(_mark_deleted(book_id, now) for book_id in _tracked_books(payload.get('id')).values_list('id', flat=True))
+    changed = sum(_mark_deleted(book_id, now) for book_id in _tracked_books(payload.get('id')).values_list('id', flat=True))
+    _release_waits(payload.get('id'))
+    return changed
 
 
 HANDLERS = {'inventory_levels/update': stock_changed, 'products/delete': product_deleted}
