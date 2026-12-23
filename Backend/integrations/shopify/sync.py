@@ -43,9 +43,8 @@ from inventory.services import duplicate_key, match_summary, promote_waiting
 from integrations.shopify.category import set_book_category
 from integrations.shopify.client import is_configured
 from integrations.shopify.exceptions import ProductGone, ShopifyError, ShopifyNotConfigured
-from integrations.shopify.genres import stale_tags
 from integrations.shopify.products import (
-    SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_copies, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, numeric_id,
+    BOOKHERO_TAG, SCAN_TIMEOUT_SECONDS, add_tags, attach_image, available_stock, book_copies, book_tags, create_product, detach_images, ensure_shelf_definition, inventory_item_of, numeric_id,
     product_for_book, product_gid, product_media, product_tags, publish_to_channels, remove_tags, sales_channels, set_available, set_description, set_shelf_location, shop_info,
 )
 
@@ -105,18 +104,20 @@ def _claim(book):
 
 
 def update_tags(product, book):
-    """Make the genre, sub-category and language tags of an existing product match the book: the book's tags are added, and
-    the ones BookHero manages that the book no longer has are taken off (see genres.stale_tags). Other tags stay."""
+    """Replace the tags of an existing product with the book's current ones (genre, sub-categories, language): the book's
+    tags are added and every other old tag is taken off. The 'BookHero' marker stays. A book with no such tags leaves the
+    product's tags as they are."""
     tags = book_tags(book)
     if not tags:
         return
     add_tags(product, tags)
     try:
-        stale = stale_tags(product_tags(product), book)
+        current = product_tags(product)
     except ShopifyError as error:  # the new tags are on; only the old ones could not be checked, the next push tries again
         logger.warning('Could not read the tags of product %s: %s', product, error)
         return
-    remove_tags(product, stale)
+    keep = {t.lower() for t in (*tags, BOOKHERO_TAG)}
+    remove_tags(product, [t for t in current if t.lower() not in keep])
 
 
 def publish_book(book_id):
