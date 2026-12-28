@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Minus, Plus, Search, X } from 'lucide-react'
-import { cn } from '../../utils/format'
+import { cn, compareShelves } from '../../utils/format'
 import { ShelfTag } from './Status'
 
 export function Field({ label, hint, error, children, className, optional, badge, htmlFor }) {
@@ -102,7 +102,7 @@ export function ShelfPicker({ shelves, value, onChange, id, invalid }) {
   const [active, setActive] = useState(0)
   const ref = useRef(null)
   const listId = useId()
-  const filtered = useMemo(() => shelves.filter((s) => s.code.toLowerCase().includes(q.toLowerCase().trim())), [shelves, q])
+  const filtered = useMemo(() => shelves.filter((s) => s.code.toLowerCase().includes(q.toLowerCase().trim())).sort(compareShelves), [shelves, q])
 
   useEffect(() => {
     if (!open) return
