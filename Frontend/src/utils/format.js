@@ -6,7 +6,7 @@ export const cn = (...parts) => parts.filter(Boolean).join(' ')
 
 export const clockNow = () => Date.now()
 
-/** Shelf codes grouped by their letters, then by number: 1RA 2RA ... 20RA, then 1RB 2RB ... 20RB, and so on. Codes in another
+/** Shelf codes by number, then by letters: 1RA 1RB 1RC ... 1RG, then 2RA 2RB ... 2RG, and so on. Codes in another
  * format (A-03) come after those, in natural order. Sorts shelf codes or {code} / {id} objects. */
 const SHELF_CODE = /^(\d+)\s*([A-Z]+)$/i
 export function compareShelves(a, b) {
@@ -14,7 +14,7 @@ export function compareShelves(a, b) {
   const y = String(b?.code ?? b?.id ?? b).trim()
   const mx = SHELF_CODE.exec(x)
   const my = SHELF_CODE.exec(y)
-  if (mx && my) return mx[2].toUpperCase().localeCompare(my[2].toUpperCase()) || Number(mx[1]) - Number(my[1])
+  if (mx && my) return Number(mx[1]) - Number(my[1]) || mx[2].toUpperCase().localeCompare(my[2].toUpperCase())
   if (mx || my) return mx ? -1 : 1
   return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' })
 }
