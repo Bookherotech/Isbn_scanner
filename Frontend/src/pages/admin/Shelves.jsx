@@ -75,7 +75,7 @@ export default function Shelves() {
         )}
         <span className="toolbar__spacer" />
         <Select value={order} onChange={(e) => setOrder(e.target.value)} aria-label="Sort shelves">
-          <option value="az">Shelf A–Z (1RA → 20RG)</option>
+          <option value="az">Shelf order (1RA, 2RA … then RB)</option>
           <option value="za">Shelf Z–A</option>
           <option value="books">Most books</option>
           <option value="units">Most units</option>
