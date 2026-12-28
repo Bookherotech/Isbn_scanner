@@ -5,17 +5,18 @@ import { useDebounce, useQuery } from '../../hooks/useStore'
 import { useToast } from '../../hooks/useToast'
 import { DataTable } from '../../components/ui/Data'
 import { PageHeader } from '../../components/ui/Misc'
-import { Field, Input, SearchInput, Segmented, Textarea } from '../../components/ui/Form'
+import { Field, Input, SearchInput, Segmented, Select, Textarea } from '../../components/ui/Form'
 import { Button, IconButton } from '../../components/ui/Button'
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback'
 import { Modal } from '../../components/ui/Overlay'
 import { ShelfTag } from '../../components/ui/Status'
-import { cn, formatDate } from '../../utils/format'
+import { cn, compareShelves, formatDate } from '../../utils/format'
 
 export default function Shelves() {
   const { toast } = useToast()
   const [view, setView] = useState('map')
   const [q, setQ] = useState('')
+  const [order, setOrder] = useState('az') // az | za | books | units
   const dq = useDebounce(q, 150)
   const { data, loading, error, reload, refreshing } = useQuery(() => getShelves(), [])
   const [editing, setEditing] = useState(null) // null | {} (new) | shelf
@@ -23,7 +24,11 @@ export default function Shelves() {
   const [deleting, setDeleting] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
-  const rows = useMemo(() => (data || []).filter((s) => !dq || s.code.toLowerCase().includes(dq.toLowerCase().trim()) || s.note?.toLowerCase().includes(dq.toLowerCase())), [data, dq])
+  const rows = useMemo(() => {
+    const found = (data || []).filter((s) => !dq || s.code.toLowerCase().includes(dq.toLowerCase().trim()) || s.note?.toLowerCase().includes(dq.toLowerCase()))
+    const by = { az: compareShelves, za: (a, b) => compareShelves(b, a), books: (a, b) => b.titles - a.titles || compareShelves(a, b), units: (a, b) => b.units - a.units || compareShelves(a, b) }
+    return found.sort(by[order])
+  }, [data, dq, order])
   const maxUnits = Math.max(1, ...(data || []).map((s) => s.units))
   const totals = data && { active: data.filter((s) => s.status === 'active').length, units: data.reduce((a, s) => a + s.units, 0) }
 
@@ -69,6 +74,12 @@ export default function Shelves() {
           </span>
         )}
         <span className="toolbar__spacer" />
+        <Select value={order} onChange={(e) => setOrder(e.target.value)} aria-label="Sort shelves">
+          <option value="az">Shelf A–Z (1RA → 20RG)</option>
+          <option value="za">Shelf Z–A</option>
+          <option value="books">Most books</option>
+          <option value="units">Most units</option>
+        </Select>
         <Segmented
           label="View"
           value={view}

@@ -6,6 +6,9 @@ export const cn = (...parts) => parts.filter(Boolean).join(' ')
 
 export const clockNow = () => Date.now()
 
+/** Shelf codes in order, numbers as numbers: 1RA, 2RA ... 9RG, 10RA ... 20RG (not 10RA before 2RA). Sorts shelf codes or {code} / {id} objects. */
+export const compareShelves = (a, b) => String(a?.code ?? a?.id ?? a).localeCompare(String(b?.code ?? b?.id ?? b), undefined, { numeric: true, sensitivity: 'base' })
+
 export function timeAgo(t, now = clockNow()) {
   if (!t) return '—'
   const d = Math.max(0, now - t)

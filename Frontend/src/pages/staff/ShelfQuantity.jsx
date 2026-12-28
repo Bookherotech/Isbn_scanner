@@ -9,7 +9,7 @@ import { BookCover } from '../../components/books/BookCover'
 import { Button } from '../../components/ui/Button'
 import { QuantityStepper } from '../../components/ui/Form'
 import { ShelfTag } from '../../components/ui/Status'
-import { cn } from '../../utils/format'
+import { cn, compareShelves } from '../../utils/format'
 
 export default function ShelfQuantity() {
   const navigate = useNavigate()
@@ -46,7 +46,7 @@ export default function ShelfQuantity() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toUpperCase().replace(/\s/g, '')
-    return shelves.filter((x) => !s || x.code.replace('-', '').includes(s.replace('-', '')))
+    return shelves.filter((x) => !s || x.code.replace('-', '').includes(s.replace('-', ''))).sort(compareShelves)
   }, [shelves, q])
 
   if (!draft?.values) return <Navigate to="/staff/scan" replace />
